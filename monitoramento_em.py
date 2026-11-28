@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import subprocess
 import time
 import urllib.request
@@ -707,6 +708,12 @@ def render_hud_video(
     writer.release()
 
 
+def sanitize_experiment_tag(tag: str) -> str:
+    cleaned = "".join(c if c.isalnum() or c in "-_" else "_" for c in tag)
+    collapsed = re.sub(r"_+", "_", cleaned).strip("_")
+    return collapsed or "run"
+
+
 def run_experiment(args: argparse.Namespace) -> Path:
     import torch
     from ultralytics import SAM, YOLO
@@ -735,7 +742,7 @@ def run_experiment(args: argparse.Namespace) -> Path:
     exp_root = args.exp_root.resolve()
     exp_root.mkdir(parents=True, exist_ok=True)
     run_ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    safe_tag = "".join(c if c.isalnum() or c in "-_" else "_" for c in args.tag).strip("_") or "run"
+    safe_tag = sanitize_experiment_tag(args.tag)
     run_dir = exp_root / f"run_{run_ts}_{video_path.stem}_{safe_tag}"
     audit_dir = run_dir / "auditoria_peixes"
     crops_dir = run_dir / "crops_peixes"
