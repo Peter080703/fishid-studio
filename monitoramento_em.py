@@ -177,12 +177,17 @@ def _infer_fish_group(obs_list: list[dict]) -> tuple[str, float]:
     return best_grp, round(scores[best_grp] / total, 3)
 
 
+_fishid_api_warned = False
+
+
 def _classify_crop_via_fishid_api(
     api_base: str,
     crop_path: Path,
     timeout: float = 10.0,
 ) -> tuple[str, float] | None:
     """Consulta opcional à API FastAPI do FishID Studio (ConvNeXt-Tiny) para espécie científica."""
+    global _fishid_api_warned
+
     if not crop_path.is_file():
         print(f"[WARN] FishID API crop not found: {crop_path}")
         return None
@@ -205,14 +210,21 @@ def _classify_crop_via_fishid_api(
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        top = data.get("top_prediction") or {}
-        name = top.get("display_name") or top.get("common_pt") or top.get("species")
-        conf = float(top.get("confidence", 0.0))
-        if name:
-            return str(name), round(conf, 4)
     except Exception as exc:
-        print(f"[WARN] FishID API request failed ({url}): {exc}")
+        if not _fishid_api_warned:
+            _fishid_api_warned = True
+            print(f"[WARN] FishID API request failed ({url}): {exc}")
         return None
+
+    if not isinstance(data, dict):
+        return None
+    name = data.get("display_name") or data.get("top_species") or data.get("scientific_name")
+    try:
+        conf = float(data.get("confidence", 0.0))
+    except (TypeError, ValueError):
+        conf = 0.0
+    if name:
+        return str(name), round(conf, 4)
     return None
 
 
