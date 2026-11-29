@@ -6,3 +6,7 @@ venv/
 .env
 *.log
 .DS_Store
+models/*.keras
+models/*.h5
+collected_data/*
+!collected_data/.gitkeep

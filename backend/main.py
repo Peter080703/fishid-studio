@@ -20,6 +20,8 @@ from storage import get_storage_config, save_contribution, validate_image_qualit
 # Configurações editáveis do Backend (API Keras - FishID Studio)
 # =============================================================================
 MODEL_PATH: str = os.getenv("MODEL_PATH", "models/modelo.keras").strip()
+MODEL_GCS_URI: str = os.getenv("MODEL_GCS_URI", "").strip()
+MODEL_URL: str = os.getenv("MODEL_URL", "").strip()
 NORMALIZE_DIV_255: bool = os.getenv("NORMALIZE_DIV_255", "true").lower() == "true"
 PRESERVE_ASPECT_RATIO: bool = os.getenv("PRESERVE_ASPECT_RATIO", "true").lower() == "true"
 DEFAULT_INPUT_SIZE: tuple[int, int] = (320, 320)
@@ -84,10 +86,71 @@ def _display_name(scientific: str) -> str:
     return f"{common} ({scientific})" if common else scientific
 
 
+def _parse_gcs_uri(uri: str) -> tuple[str, str]:
+    raw = uri.strip()
+    if not raw.startswith("gs://"):
+        raise ValueError(f"MODEL_GCS_URI inválida (esperado gs://bucket/objeto): {uri}")
+    rest = raw[5:]
+    bucket_name, sep, blob_name = rest.partition("/")
+    if not bucket_name or not sep or not blob_name:
+        raise ValueError(f"MODEL_GCS_URI incompleta (esperado gs://bucket/objeto): {uri}")
+    return bucket_name, blob_name
+
+
+def _ensure_model_from_gcs(path: Path) -> str | None:
+    """Baixa o modelo Keras do Google Cloud Storage se não existir localmente."""
+    if path.is_file() or not MODEL_GCS_URI:
+        return None
+    try:
+        from google.cloud import storage as gcs
+
+        bucket_name, blob_name = _parse_gcs_uri(MODEL_GCS_URI)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = path.with_suffix(path.suffix + ".download")
+        project_id = os.getenv("GCS_PROJECT_ID", "").strip() or None
+        client = gcs.Client(project=project_id)
+        client.bucket(bucket_name).blob(blob_name).download_to_filename(str(tmp_path))
+        tmp_path.replace(path)
+        return None
+    except Exception as exc:
+        return f"Falha ao baixar modelo de {MODEL_GCS_URI}: {exc}"
+
+
+def _ensure_model_from_url(path: Path) -> str | None:
+    """Baixa o modelo Keras via URL HTTPS (ex.: Azure Blob SAS) se não existir localmente."""
+    if path.is_file() or not MODEL_URL:
+        return None
+    try:
+        import urllib.request
+
+        if not MODEL_URL.startswith(("https://", "http://")):
+            raise ValueError("MODEL_URL deve começar com https:// ou http://")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = path.with_suffix(path.suffix + ".download")
+        with urllib.request.urlopen(MODEL_URL, timeout=180) as resp, tmp_path.open("wb") as out:
+            while True:
+                chunk = resp.read(1024 * 1024)
+                if not chunk:
+                    break
+                out.write(chunk)
+        tmp_path.replace(path)
+        return None
+    except Exception as exc:
+        return f"Falha ao baixar modelo via MODEL_URL: {exc}"
+
+
 def get_model_state() -> tuple[dict[str, Any] | None, str | None]:
     global _MODEL_CACHE, _MODEL_LOAD_ERROR, _MODEL_CHECKED_MTIME
 
     path = Path(MODEL_PATH)
+    if not path.is_file():
+        download_error = _ensure_model_from_gcs(path) or _ensure_model_from_url(path)
+        if download_error:
+            _MODEL_CACHE = None
+            _MODEL_LOAD_ERROR = download_error
+            _MODEL_CHECKED_MTIME = None
+            return None, _MODEL_LOAD_ERROR
+
     if not path.is_file():
         _MODEL_CACHE = None
         _MODEL_LOAD_ERROR = None

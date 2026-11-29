@@ -15,3 +15,25 @@ backend/collected_data/*
 !backend/collected_data/.gitkeep
 experimentos_em/
 *.pt
+
+# --- Terraform & Credenciais de Nuvem (NUNCA subir para o Git) ---
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+*credentials*.json
+*service-account*.json
+*.pem
+*.key

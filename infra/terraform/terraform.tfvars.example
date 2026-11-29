@@ -1,0 +1,44 @@
+# =============================================================================
+# FishID Studio — Exemplo de variáveis Terraform (SEGURO PARA COMMITAR)
+#
+# Copie este arquivo para `terraform.tfvars` e preencha seus valores reais:
+#   Copy-Item terraform.tfvars.example terraform.tfvars
+#
+# ATENÇÃO: `terraform.tfvars` está bloqueado no .gitignore e NUNCA vai para o Git.
+# =============================================================================
+
+# Obrigatório: ID do seu projeto no Google Cloud Console
+project_id = "seu-projeto-gcp-aqui"
+
+# Região Tier 1 (obrigatório para Always Free Tier: us-central1, us-east1 ou us-west1)
+region      = "us-central1"
+environment = "staging"
+
+# Deixe vazio no primeiro `terraform apply` (bootstrap com imagem placeholder).
+# Depois de enviar suas imagens Docker com `scripts/deploy.ps1`, passe via -var ou preencha aqui.
+backend_image  = ""
+frontend_image = ""
+
+# Proteção de custo no Free Tier:
+# - min_instance_count já é fixo em 0 (desliga sozinho quando ninguém usa = R$ 0 ocioso)
+# - max_instances = 1 é o menor teto aceito pelo Cloud Run (0 desativaria o serviço)
+max_instances       = 1
+allow_public_access = true
+
+# Domínio próprio opcional (ex.: obtido grátis no GitHub Student Pack via Name.com, Namecheap ou .TECH)
+# Deixe vazio para testar primeiro na URL gratuita *.run.app
+custom_domain = ""
+
+# =============================================================================
+# Trava de Segurança Financeira — Kill-Switch Automático (R$ 10 derruba tudo)
+#
+# Para ativar:
+#   1. Descubra seu Billing Account ID com: gcloud billing accounts list
+#   2. Preencha billing_account_id abaixo e mude enable_budget_kill_switch = true
+# =============================================================================
+enable_budget_alert       = true
+enable_budget_kill_switch = true
+kill_switch_dry_run       = false
+billing_account_id        = "" # Ex: "012345-6789AB-CDEF01" (nunca commitar!)
+budget_currency_code      = "BRL"
+monthly_budget_amount     = 10

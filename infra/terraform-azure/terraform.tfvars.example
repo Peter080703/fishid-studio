@@ -1,0 +1,29 @@
+# =============================================================================
+# FishID Studio — Exemplo de variáveis Terraform para Azure (SEGURO PARA COMMITAR)
+#
+# Copie para `terraform.tfvars` (bloqueado no .gitignore — NUNCA sobe para o Git):
+#   Copy-Item terraform.tfvars.example terraform.tfvars
+# =============================================================================
+
+# Descubra com: az account show --query id -o tsv
+subscription_id = "00000000-0000-0000-0000-000000000000"
+
+location    = "brazilsouth"
+environment = "staging"
+
+# Deixe vazio no primeiro apply (-Bootstrap). Depois use imagens grátis no GHCR:
+#   ghcr.io/viniciusscience/fishid-studio-backend:v1.0.0
+#   ghcr.io/viniciusscience/fishid-studio-frontend:v1.0.0
+backend_image  = ""
+frontend_image = ""
+
+# Proteção Free Grant: min_replicas = 0 (desliga ocioso) + max_replicas = 1
+max_replicas = 1
+
+# Domínio próprio (ative após configurar TXT + CNAME na aba DNS da Namify)
+custom_domain = ""
+
+# Alerta por e-mail + Kill-Switch automático em US$ 2 (~R$ 10)
+alert_email               = "seu-email@gmail.com"
+monthly_budget_usd        = 2
+enable_budget_kill_switch = true

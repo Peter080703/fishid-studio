@@ -1,0 +1,17 @@
+# Defesa em profundidade: impede que qualquer estado, plano, variável real
+# ou credencial da pasta Terraform seja versionado no Git.
+.terraform/
+.terraform.lock.hcl.bak
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+!terraform.tfvars.example
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+*.json
