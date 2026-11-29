@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import os
 import threading
 import time
@@ -12,7 +13,7 @@ import cv2
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from PIL import Image
+from PIL import Image, ImageOps
 from pydantic import BaseModel
 
 from storage import get_storage_config, save_contribution, validate_image_quality
@@ -29,6 +30,8 @@ AZURE_STORAGE_BLOB_NAME: str = os.getenv("AZURE_STORAGE_BLOB_NAME", "modelo.kera
 AZURE_CLIENT_ID: str = os.getenv("AZURE_CLIENT_ID", "").strip()
 MODEL_SHA256: str = os.getenv("MODEL_SHA256", "").strip().lower()
 MAX_UPLOAD_MB: float = float(os.getenv("FISHID_MAX_UPLOAD_MB", "10"))
+MAX_BATCH_FILES: int = 32
+MAX_BATCH_FILE_MB: float = 15.0
 ALLOWED_IMAGE_FORMATS: set[str] = {"JPEG", "PNG", "WEBP", "BMP", "TIFF"}
 NORMALIZE_DIV_255: bool = os.getenv("NORMALIZE_DIV_255", "true").lower() == "true"
 PRESERVE_ASPECT_RATIO: bool = os.getenv("PRESERVE_ASPECT_RATIO", "true").lower() == "true"
@@ -426,21 +429,40 @@ class PredictionResponse(BaseModel):
     probabilities: list[SpeciesProbability]
 
 
+class BatchPredictionItem(PredictionResponse):
+    filename: str
+
+
+class BatchPredictionResponse(BaseModel):
+    count: int
+    predictions: list[BatchPredictionItem]
+
+
 class ContributionResponse(BaseModel):
     saved: bool
+    duplicate: bool = False
     backend: str
     sample_id: str
     location: str
+    sha256: str | None = None
 
 
-def _read_and_validate_image(raw_bytes: bytes) -> Image.Image:
+class ContributionStatsResponse(BaseModel):
+    total_samples: int
+    confirmed: int
+    needs_review: int
+    by_species: dict[str, int]
+
+
+def _read_and_validate_image(raw_bytes: bytes, max_mb: float | None = None) -> Image.Image:
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="Arquivo de imagem vazio.")
-    max_bytes = int(MAX_UPLOAD_MB * 1024 * 1024)
+    limit_mb = MAX_UPLOAD_MB if max_mb is None else max_mb
+    max_bytes = int(limit_mb * 1024 * 1024)
     if len(raw_bytes) > max_bytes:
         raise HTTPException(
             status_code=413,
-            detail=f"Imagem excede o limite permitido de {MAX_UPLOAD_MB:.0f} MB.",
+            detail=f"Imagem excede o limite permitido de {limit_mb:.0f} MB.",
         )
     try:
         img = Image.open(io.BytesIO(raw_bytes))
@@ -450,6 +472,7 @@ def _read_and_validate_image(raw_bytes: bytes) -> Image.Image:
                 status_code=415,
                 detail=f"Formato de imagem não suportado ({fmt}). Use JPEG, PNG, WEBP, BMP ou TIFF.",
             )
+        img = ImageOps.exif_transpose(img)
         return img.convert("RGB")
     except HTTPException:
         raise
@@ -578,6 +601,37 @@ async def predict_endpoint(
 
 
 @app.post(
+    "/predict/batch",
+    tags=["Inference"],
+    summary="Classify a batch of fish images",
+    description="Accepts up to 32 image uploads (max 15 MB each) and returns ranked predictions for each image.",
+    response_model=None,
+    responses={200: {"model": BatchPredictionResponse}},
+)
+async def predict_batch_endpoint(
+    files: list[UploadFile] = File(...),
+    hint_species: str | None = Form(default=None),
+) -> dict[str, Any]:
+    if not files:
+        raise HTTPException(status_code=400, detail="Nenhum arquivo enviado.")
+    if len(files) > MAX_BATCH_FILES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Máximo de {MAX_BATCH_FILES} imagens por lote.",
+        )
+
+    bundle, _ = get_model_state()
+    predictions: list[dict[str, Any]] = []
+    for upload in files:
+        raw_bytes = await upload.read()
+        pil_img = _read_and_validate_image(raw_bytes, max_mb=MAX_BATCH_FILE_MB)
+        result = predict_rgb_array(np.asarray(pil_img), bundle, hint_species=hint_species)
+        predictions.append({"filename": upload.filename or "", **result})
+
+    return {"count": len(predictions), "predictions": predictions}
+
+
+@app.post(
     "/contribute",
     tags=["Citizen Science"],
     summary="Submit a research image",
@@ -626,3 +680,50 @@ async def contribute_endpoint(
         return save_contribution(clean_jpeg, metadata)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Erro ao salvar contribuição: {exc}") from exc
+
+
+@app.get(
+    "/contributions/stats",
+    tags=["Citizen Science"],
+    summary="Get contribution statistics",
+    description="Aggregates counts of submitted citizen-science samples from the local manifest.",
+    response_model=None,
+    responses={200: {"model": ContributionStatsResponse}},
+)
+def contribution_stats() -> dict[str, Any]:
+    cfg = get_storage_config()
+    manifest_path = Path(cfg["local_dir"]) / cfg["prefix"] / "manifest.jsonl"
+    total_samples = 0
+    confirmed = 0
+    needs_review = 0
+    by_species: dict[str, int] = {}
+
+    if manifest_path.is_file():
+        with manifest_path.open("r", encoding="utf-8") as mf:
+            for line in mf:
+                raw = line.strip()
+                if not raw:
+                    continue
+                try:
+                    entry = json.loads(raw)
+                except json.JSONDecodeError:
+                    continue
+                total_samples += 1
+                if entry.get("user_confirmed"):
+                    confirmed += 1
+                else:
+                    needs_review += 1
+                species = (
+                    entry.get("user_suggested_species")
+                    or entry.get("predicted_scientific")
+                    or "nova_especie"
+                )
+                species_key = str(species).strip() or "nova_especie"
+                by_species[species_key] = by_species.get(species_key, 0) + 1
+
+    return {
+        "total_samples": total_samples,
+        "confirmed": confirmed,
+        "needs_review": needs_review,
+        "by_species": by_species,
+    }

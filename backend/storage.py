@@ -8,7 +8,7 @@ Troque o destino apenas alterando variáveis de ambiente no .env:
 """
 from __future__ import annotations
 
-import io
+import hashlib
 import json
 import os
 import re
@@ -89,12 +89,46 @@ def get_storage_config() -> dict[str, Any]:
     }
 
 
+def _find_duplicate_local(manifest_path: Path, sha256: str) -> dict[str, Any] | None:
+    if not manifest_path.is_file():
+        return None
+    with manifest_path.open("r", encoding="utf-8") as mf:
+        for line in mf:
+            raw = line.strip()
+            if not raw:
+                continue
+            try:
+                entry = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            if entry.get("sha256") == sha256:
+                return entry
+    return None
+
+
 def save_contribution(
     image_bytes: bytes,
     metadata: dict[str, Any],
 ) -> dict[str, Any]:
     """Armazena imagem + metadados JSON no destino configurado por variável de ambiente."""
     cfg = get_storage_config()
+    sha256 = hashlib.sha256(image_bytes).hexdigest()
+
+    if cfg["backend"] == "local":
+        base_dir = Path(cfg["local_dir"])
+        manifest_path = base_dir / cfg["prefix"] / "manifest.jsonl"
+        existing = _find_duplicate_local(manifest_path, sha256)
+        if existing is not None:
+            existing_key = existing.get("image_key", "")
+            return {
+                "saved": False,
+                "duplicate": True,
+                "backend": "local",
+                "sample_id": existing.get("sample_id", ""),
+                "location": str(base_dir / existing_key) if existing_key else "",
+                "sha256": sha256,
+            }
+
     sample_id = uuid.uuid4().hex[:12]
     ts = datetime.now(timezone.utc)
     date_part = ts.strftime("%Y%m%d")
@@ -115,6 +149,7 @@ def save_contribution(
         "timestamp_utc": ts.isoformat(),
         "storage_backend": cfg["backend"],
         "image_key": rel_img_key,
+        "sha256": sha256,
         **metadata,
     }
     meta_bytes = json.dumps(enriched_meta, ensure_ascii=False, indent=2).encode("utf-8")
@@ -144,9 +179,11 @@ def save_contribution(
         )
         return {
             "saved": True,
+            "duplicate": False,
             "backend": "s3",
             "sample_id": sample_id,
             "location": f"s3://{cfg['bucket']}/{rel_img_key}",
+            "sha256": sha256,
         }
 
     # 2. Google Cloud Storage (GCS)
@@ -161,9 +198,11 @@ def save_contribution(
         bucket.blob(rel_meta_key).upload_from_string(meta_bytes, content_type="application/json")
         return {
             "saved": True,
+            "duplicate": False,
             "backend": "gcs",
             "sample_id": sample_id,
             "location": f"gs://{cfg['bucket']}/{rel_img_key}",
+            "sha256": sha256,
         }
 
     # 3. Armazenamento local (padrão para Docker / VPS)
@@ -181,7 +220,9 @@ def save_contribution(
 
     return {
         "saved": True,
+        "duplicate": False,
         "backend": "local",
         "sample_id": sample_id,
         "location": str(img_path),
+        "sha256": sha256,
     }
