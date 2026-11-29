@@ -188,6 +188,34 @@ variable "use_custom_kill_switch_role" {
   default     = true
 }
 
+variable "enable_nightly_shutdown" {
+  description = "Se true, cria Logic App agendada (gratuita) para parar os Container Apps todos os dias no horário configurado (horário de Brasília)."
+  type        = bool
+  default     = true
+}
+
+variable "nightly_shutdown_hour_brt" {
+  description = "Hora do desligamento automático diário no fuso de Brasília (0 a 23; padrão: 22 = 22h00 BRT)."
+  type        = number
+  default     = 22
+
+  validation {
+    condition     = floor(var.nightly_shutdown_hour_brt) == var.nightly_shutdown_hour_brt && var.nightly_shutdown_hour_brt >= 0 && var.nightly_shutdown_hour_brt <= 23
+    error_message = "nightly_shutdown_hour_brt deve ser um número inteiro entre 0 e 23."
+  }
+}
+
+variable "frontend_idle_timeout_minutes" {
+  description = "Minutos sem interação do usuário antes de encerrar automaticamente o WebSocket da aba do Streamlit (permite scale-to-zero em 5 min; 0 desativa)."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = floor(var.frontend_idle_timeout_minutes) == var.frontend_idle_timeout_minutes && var.frontend_idle_timeout_minutes >= 0 && var.frontend_idle_timeout_minutes <= 120
+    error_message = "frontend_idle_timeout_minutes deve ser um número inteiro entre 0 e 120."
+  }
+}
+
 # --- Armazenamento do Modelo e Segurança da Aplicação ---
 
 variable "model_blob_name" {

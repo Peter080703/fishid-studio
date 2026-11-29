@@ -129,6 +129,17 @@ def experiment_command(video: str, tag: str, extra_args: list[str]) -> list[str]
     return [PY, SCRIPT, "--video", video, "--tag", tag, *extra_args]
 
 
+def filter_experiments_by_tags(
+    experiments: list[tuple[str, str, list[str]]],
+    only_tags: list[str] | None,
+) -> list[tuple[str, str, list[str]]]:
+    """Filtra a lista de experimentos pelas tags especificadas, preservando a ordem da suíte."""
+    if not only_tags:
+        return list(experiments)
+    only_set = set(only_tags)
+    return [e for e in experiments if e[0] in only_set]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Suíte controlada de 10 experimentos de Monitoramento Eletrônico.")
     parser.add_argument("--video", type=str, default=DEFAULT_VIDEO, help="Caminho do vídeo MP4/MOV (ou env FISHID_EM_VIDEO)")
@@ -146,13 +157,10 @@ def main() -> None:
             print(f"{tag}: {desc}")
         return
 
-    selected = EXPERIMENTS
-    if args.only:
-        only_set = set(args.only)
-        selected = [e for e in EXPERIMENTS if e[0] in only_set]
-        if not selected:
-            print(f"Nenhum experimento encontrado para --only {args.only}")
-            return
+    selected = filter_experiments_by_tags(EXPERIMENTS, args.only)
+    if args.only and not selected:
+        print(f"Nenhum experimento encontrado para --only {args.only}")
+        return
 
     video_arg = args.video
     if args.dry_run:

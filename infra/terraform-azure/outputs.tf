@@ -46,3 +46,8 @@ output "budget_kill_switch_configured" {
   description = "Indica se os recursos do budget e kill-switch estão habilitados na configuração Terraform (não comprova execução em runtime; execute o teste controlado descrito no README)."
   value       = var.enable_budget_kill_switch
 }
+
+output "nightly_shutdown_schedule" {
+  description = "Horário diário configurado para desligamento automático dos Container Apps (horário de Brasília)."
+  value       = var.enable_nightly_shutdown ? format("%02d:00 BRT (E. South America Standard Time)", var.nightly_shutdown_hour_brt) : "disabled"
+}

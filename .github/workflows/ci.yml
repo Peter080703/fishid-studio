@@ -51,6 +51,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install \
             pytest \
+            ruff \
             httpx \
             fastapi \
             python-multipart \
@@ -60,6 +61,9 @@ jobs:
             pandas \
             "streamlit>=1.40.0" \
             tqdm
+
+      - name: Lint with ruff
+        run: ruff check --select E9,F63,F7,F82 .
 
       - name: Smoke-test backend API and core modules
         run: |

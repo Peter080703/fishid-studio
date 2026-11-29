@@ -243,6 +243,10 @@ resource "azurerm_container_app" "frontend" {
         name  = "AZURE_CLIENT_ID"
         value = azurerm_user_assigned_identity.backend.client_id
       }
+      env {
+        name  = "IDLE_TIMEOUT_MINUTES"
+        value = tostring(var.frontend_idle_timeout_minutes)
+      }
 
       dynamic "env" {
         for_each = var.pix_key != "" ? [1] : []
