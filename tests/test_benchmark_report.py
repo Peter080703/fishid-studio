@@ -76,3 +76,16 @@ def test_report_only_respects_only_filter(tmp_path, monkeypatch):
     md_text = (tmp_path / "comparativo_10_experimentos.md").read_text(encoding="utf-8")
     assert f"`{selected_tag}`" in md_text
     assert f"`{first_tag}`" not in md_text
+
+
+def test_filter_experiments_by_tags_preserves_suite_order_and_handles_none():
+    exps = benchmark.EXPERIMENTS
+    assert benchmark.filter_experiments_by_tags(exps, None) == exps
+    assert benchmark.filter_experiments_by_tags(exps, []) == exps
+
+    tag_first = exps[0][0]
+    tag_third = exps[2][0]
+    # Passing tags in reverse order should still preserve suite order
+    filtered = benchmark.filter_experiments_by_tags(exps, [tag_third, tag_first, "nonexistent_tag"])
+    assert [e[0] for e in filtered] == [tag_first, tag_third]
+    assert benchmark.filter_experiments_by_tags(exps, ["unknown_tag"]) == []
