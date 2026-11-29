@@ -1,13 +1,13 @@
 # =============================================================================
 # Painel Unificado no Portal do Azure (100% Gratuito)
 #
-# Tiles incluídos (métricas nativas do Azure Monitor):
+# Tiles incluídos (`Extension/HubsExtension/PartType/MonitorChartPart`):
 #   0. Controle Central e Links Diretos (Site, Custos, Orçamento, Saldo Estudante)
 #   1. Mapa de Recursos do Resource Group
 #   2. Status ON (1) / Standby (0) em tempo real (`Replicas`)
 #   3. Acessos / Requisições HTTP (`Requests`)
-#   4. Consumo de Memória RAM (`MemoryWorkingSetBytes`)
-#   5. Consumo de CPU (`UsageNanoCores`)
+#   4. Uso de Memória RAM % (`MemoryPercentage`)
+#   5. Uso de CPU % (`CpuPercentage`)
 # =============================================================================
 
 resource "azurerm_portal_dashboard" "fishid" {
@@ -65,27 +65,29 @@ resource "azurerm_portal_dashboard" "fishid" {
             }
           }
 
-          # 2. Status ON (1) vs Standby (0) — Métrica nativa `Replicas`
+          # 2. Status ON (1) vs Standby (0) — `Replicas`
           "2" = {
             position = { x = 0, y = 3, colSpan = 6, rowSpan = 4 }
             metadata = {
+              type = "Extension/HubsExtension/PartType/MonitorChartPart"
               inputs = [
                 {
                   name       = "sharedTimeRange"
                   isOptional = true
-                }
-              ]
-              type = "Extension/Microsoft_Azure_Monitoring/PartType/MetricsChartPart"
-              settings = {
-                content = {
-                  options = {
+                },
+                {
+                  name       = "options"
+                  isOptional = true
+                  value = {
                     chart = {
+                      title     = "Status dos Containers (1 = ON | 0 = Standby)"
+                      titleKind = 2
                       metrics = [
                         {
                           resourceMetadata = { id = azurerm_container_app.frontend.id }
                           name             = "Replicas"
                           aggregationType  = 3
-                          namespace        = "microsoft.app/containerapps"
+                          namespace        = "Microsoft.App/containerApps"
                           metricVisualization = {
                             displayName = "Frontend (1=ON, 0=Standby)"
                           }
@@ -94,44 +96,43 @@ resource "azurerm_portal_dashboard" "fishid" {
                           resourceMetadata = { id = azurerm_container_app.backend.id }
                           name             = "Replicas"
                           aggregationType  = 3
-                          namespace        = "microsoft.app/containerapps"
+                          namespace        = "Microsoft.App/containerApps"
                           metricVisualization = {
                             displayName = "Backend API (1=ON, 0=Standby)"
                           }
                         }
                       ]
-                      title         = "Status dos Containers (1 = ON | 0 = Standby)"
-                      titleKind     = 2
                       visualization = { chartType = 2 }
-                      timespan      = { relative = { duration = 86400000 } }
                     }
                   }
                 }
-              }
+              ]
             }
           }
 
-          # 3. Requisições HTTP (`Requests`)
+          # 3. Acessos / Requisições HTTP — `Requests`
           "3" = {
             position = { x = 6, y = 3, colSpan = 6, rowSpan = 4 }
             metadata = {
+              type = "Extension/HubsExtension/PartType/MonitorChartPart"
               inputs = [
                 {
                   name       = "sharedTimeRange"
                   isOptional = true
-                }
-              ]
-              type = "Extension/Microsoft_Azure_Monitoring/PartType/MetricsChartPart"
-              settings = {
-                content = {
-                  options = {
+                },
+                {
+                  name       = "options"
+                  isOptional = true
+                  value = {
                     chart = {
+                      title     = "Acessos / Requisições HTTP (24h)"
+                      titleKind = 2
                       metrics = [
                         {
                           resourceMetadata = { id = azurerm_container_app.frontend.id }
                           name             = "Requests"
                           aggregationType  = 1
-                          namespace        = "microsoft.app/containerapps"
+                          namespace        = "Microsoft.App/containerApps"
                           metricVisualization = {
                             displayName = "Frontend — Requisições"
                           }
@@ -140,112 +141,107 @@ resource "azurerm_portal_dashboard" "fishid" {
                           resourceMetadata = { id = azurerm_container_app.backend.id }
                           name             = "Requests"
                           aggregationType  = 1
-                          namespace        = "microsoft.app/containerapps"
+                          namespace        = "Microsoft.App/containerApps"
                           metricVisualization = {
                             displayName = "Backend API — Requisições"
                           }
                         }
                       ]
-                      title         = "Acessos / Requisições HTTP (Últimas 24h)"
-                      titleKind     = 2
                       visualization = { chartType = 3 }
-                      timespan      = { relative = { duration = 86400000 } }
                     }
                   }
                 }
-              }
+              ]
             }
           }
 
-          # 4. Consumo de Memória RAM (`MemoryWorkingSetBytes`)
+          # 4. Uso de Memória RAM % — `MemoryPercentage`
           "4" = {
             position = { x = 0, y = 7, colSpan = 6, rowSpan = 4 }
             metadata = {
+              type = "Extension/HubsExtension/PartType/MonitorChartPart"
               inputs = [
                 {
                   name       = "sharedTimeRange"
                   isOptional = true
-                }
-              ]
-              type = "Extension/Microsoft_Azure_Monitoring/PartType/MetricsChartPart"
-              settings = {
-                content = {
-                  options = {
+                },
+                {
+                  name       = "options"
+                  isOptional = true
+                  value = {
                     chart = {
+                      title     = "Uso de Memória RAM % (24h)"
+                      titleKind = 2
                       metrics = [
                         {
                           resourceMetadata = { id = azurerm_container_app.frontend.id }
-                          name             = "MemoryWorkingSetBytes"
+                          name             = "MemoryPercentage"
                           aggregationType  = 4
-                          namespace        = "microsoft.app/containerapps"
+                          namespace        = "Microsoft.App/containerApps"
                           metricVisualization = {
-                            displayName = "Frontend RAM"
+                            displayName = "Frontend RAM %"
                           }
                         },
                         {
                           resourceMetadata = { id = azurerm_container_app.backend.id }
-                          name             = "MemoryWorkingSetBytes"
+                          name             = "MemoryPercentage"
                           aggregationType  = 4
-                          namespace        = "microsoft.app/containerapps"
+                          namespace        = "Microsoft.App/containerApps"
                           metricVisualization = {
-                            displayName = "Backend RAM (Keras)"
+                            displayName = "Backend RAM % (Keras)"
                           }
                         }
                       ]
-                      title         = "Consumo de Memória RAM (Últimas 24h)"
-                      titleKind     = 2
                       visualization = { chartType = 2 }
-                      timespan      = { relative = { duration = 86400000 } }
                     }
                   }
                 }
-              }
+              ]
             }
           }
 
-          # 5. Consumo de CPU (`UsageNanoCores`)
+          # 5. Uso de CPU % — `CpuPercentage`
           "5" = {
             position = { x = 6, y = 7, colSpan = 6, rowSpan = 4 }
             metadata = {
+              type = "Extension/HubsExtension/PartType/MonitorChartPart"
               inputs = [
                 {
                   name       = "sharedTimeRange"
                   isOptional = true
-                }
-              ]
-              type = "Extension/Microsoft_Azure_Monitoring/PartType/MetricsChartPart"
-              settings = {
-                content = {
-                  options = {
+                },
+                {
+                  name       = "options"
+                  isOptional = true
+                  value = {
                     chart = {
+                      title     = "Uso de CPU % (24h)"
+                      titleKind = 2
                       metrics = [
                         {
                           resourceMetadata = { id = azurerm_container_app.frontend.id }
-                          name             = "UsageNanoCores"
+                          name             = "CpuPercentage"
                           aggregationType  = 4
-                          namespace        = "microsoft.app/containerapps"
+                          namespace        = "Microsoft.App/containerApps"
                           metricVisualization = {
-                            displayName = "Frontend CPU"
+                            displayName = "Frontend CPU %"
                           }
                         },
                         {
                           resourceMetadata = { id = azurerm_container_app.backend.id }
-                          name             = "UsageNanoCores"
+                          name             = "CpuPercentage"
                           aggregationType  = 4
-                          namespace        = "microsoft.app/containerapps"
+                          namespace        = "Microsoft.App/containerApps"
                           metricVisualization = {
-                            displayName = "Backend CPU (Keras)"
+                            displayName = "Backend CPU % (Keras)"
                           }
                         }
                       ]
-                      title         = "Consumo de CPU (Últimas 24h)"
-                      titleKind     = 2
                       visualization = { chartType = 2 }
-                      timespan      = { relative = { duration = 86400000 } }
                     }
                   }
                 }
-              }
+              ]
             }
           }
         }
