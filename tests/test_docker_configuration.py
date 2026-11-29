@@ -55,7 +55,15 @@ def test_frontend_dockerfile_exposes_port_and_valid_entrypoint():
     assert cmd_match, "frontend must declare a CMD entrypoint"
     cmd = cmd_match.group(1)
     assert "streamlit" in cmd and "app.py" in cmd, "frontend entrypoint must run streamlit on app.py"
-    assert "8080" in cmd, "frontend entrypoint must bind port 8080"
+    nginx_conf = REPO_ROOT / "frontend" / "nginx.conf"
+    robots_txt = REPO_ROOT / "frontend" / "robots.txt"
+    if "nginx" in cmd:
+        assert nginx_conf.is_file(), "frontend nginx.conf must exist when nginx is used"
+        assert "listen 8080;" in nginx_conf.read_text(encoding="utf-8"), "nginx must listen on port 8080"
+        assert robots_txt.is_file(), "frontend robots.txt must exist"
+        assert "Disallow: /" in robots_txt.read_text(encoding="utf-8"), "robots.txt must disallow crawling"
+    else:
+        assert "8080" in cmd, "frontend entrypoint must bind port 8080"
     assert "COPY app.py" in text, "frontend image must copy the entrypoint module"
     assert FRONTEND_APP.is_file(), "frontend entrypoint module must exist"
 
