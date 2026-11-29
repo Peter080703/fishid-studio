@@ -4,11 +4,18 @@ Thank you for your interest in **FishID Studio**! Contributions from researchers
 
 ---
 
-## ⭐ Star-First Review Priority Policy
+## 🧭 Issue-First Review Policy
 
-Because **FishID Studio** receives a high volume of community and automated Pull Requests across our open issues, **we prioritize reviewing and merging Pull Requests from contributors who have explored the project and starred ⭐ the [viniciusscience/fishid-studio](https://github.com/viniciusscience/fishid-studio) repository** (or support open marine science via [GitHub Sponsors](https://github.com/sponsors/viniciusscience)).
+FishID Studio receives a high volume of Pull Requests, including automated drive-by PRs. To keep reviews fair and fast, **we review Pull Requests that close an issue assigned to their author**:
 
-> **Why?** Starring and following the repository shows that you actually checked out what **FishID Studio** does for open-source marine conservation (UN SDG 14) rather than just running a drive-by PR script without knowing the project. When multiple PRs compete for the same issue, **contributors who have starred the repository receive priority review and merge preference**.
+1. **Pick an open issue** and comment `/assign` on it. A bot assigns the issue to you if nobody else has it (new contributors can hold up to 2 assigned issues at a time).
+2. **Open your PR referencing the issue** with `Closes #<number>` in the description.
+3. **CI must pass.** First-time contributors' workflows run after a maintainer approves them.
+4. **Duplicates:** when several PRs target the same issue, the PR from the assigned contributor is reviewed; the others are closed with thanks.
+
+PRs that do not meet these steps are labeled `needs-issue-assignment` by an automated check and are not reviewed until fixed.
+
+> If FishID Studio is useful to you, a ⭐ on the repository or support via [GitHub Sponsors](https://github.com/sponsors/viniciusscience) is always appreciated, but it is **never** a requirement for review or merge.
 
 ---
 
@@ -20,7 +27,7 @@ Because **FishID Studio** receives a high volume of community and automated Pull
 
 ## Development Workflow
 
-1. **Star ⭐ the repository** at [github.com/viniciusscience/fishid-studio](https://github.com/viniciusscience/fishid-studio) and read the [README.en.md](README.en.md) / [README.md](README.md) to understand the domain (ConvNeXt-Tiny species classification + YOLO-World / ByteTrack / SAM 2.1 Electronic Monitoring).
+1. **Comment `/assign` on the issue you want to work on**, then read the [README.en.md](README.en.md) / [README.md](README.md) to understand the domain (ConvNeXt-Tiny species classification + YOLO-World / ByteTrack / SAM 2.1 Electronic Monitoring).
 2. Fork the repository and create a branch from `main`:
    ```bash
    git checkout -b feat/my-improvement

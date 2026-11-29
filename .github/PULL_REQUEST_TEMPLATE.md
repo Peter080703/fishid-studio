@@ -4,15 +4,15 @@
 
 ## Related Issue
 
-<!-- Closes # -->
+Closes #<!-- issue number (the issue must be assigned to you: comment /assign on it) -->
 
-## ⭐ Star-First Review Priority
+## 🧭 Issue-First Review Policy
 
-> **Note:** We give **review and merge priority** to contributors who have explored the project and left a ⭐ **Star** on **[viniciusscience/fishid-studio](https://github.com/viniciusscience/fishid-studio)**, as it shows genuine interest and familiarity with our open-source marine science platform (UN SDG 14). When multiple PRs target the same issue, contributors who starred the repository are prioritized!
+> We review PRs that close an issue **assigned to their author** and pass CI. See [CONTRIBUTING.md](../CONTRIBUTING.md). A ⭐ or [GitHub Sponsors](https://github.com/sponsors/viniciusscience) support is appreciated but never required.
 
 ## Verification
 
-- [ ] ⭐ **I have starred the [fishid-studio](https://github.com/viniciusscience/fishid-studio) repository** and read the project overview (Optional: [GitHub Sponsors](https://github.com/sponsors/viniciusscience)).
+- [ ] This PR closes an issue that is assigned to me (`Closes #<number>` above).
 - [ ] Ran `python -m py_compile` across modified Python files (matching CI).
 - [ ] Ran `python -m pytest -v` and verified all unit tests pass.
 - [ ] Confirmed no secrets, `.env` files, or large model weights were committed.

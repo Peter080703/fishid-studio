@@ -1,0 +1,49 @@
+name: Issue self-assign
+
+# Contributors comment "/assign" on an open issue to claim it.
+# New contributors (not owner/member/collaborator) can hold up to MAX_OPEN issues at once.
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+jobs:
+  assign:
+    if: ${{ !github.event.issue.pull_request && github.event.issue.state == 'open' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const MAX_OPEN = 2;
+            const body = (context.payload.comment.body || '').trim().toLowerCase();
+            if (body !== '/assign') return;
+
+            const { owner, repo } = context.repo;
+            const issue = context.payload.issue;
+            const user = context.payload.comment.user.login;
+            const assoc = context.payload.comment.author_association;
+            const trusted = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(assoc);
+            const reply = (text) => github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: text });
+
+            if (issue.assignees.some(a => a.login === user)) {
+              return reply(`@${user} this issue is already assigned to you.`);
+            }
+            if (issue.assignees.length > 0) {
+              const who = issue.assignees.map(a => '@' + a.login).join(', ');
+              return reply(`Thanks @${user}! This issue is already assigned to ${who}. Please pick another open issue.`);
+            }
+            if (!trusted) {
+              const open = await github.paginate(github.rest.issues.listForRepo, {
+                owner, repo, state: 'open', assignee: user, per_page: 100,
+              });
+              const openIssues = open.filter(i => !i.pull_request);
+              if (openIssues.length >= MAX_OPEN) {
+                return reply(`Thanks @${user}! You already have ${openIssues.length} open assigned issues. Please finish one before claiming another.`);
+              }
+            }
+            await github.rest.issues.addAssignees({ owner, repo, issue_number: issue.number, assignees: [user] });
+            await reply(`Assigned to @${user}. Open your PR with \`Closes #${issue.number}\` in the description. See CONTRIBUTING.md.`);
