@@ -3,7 +3,10 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 import os
+import re
+import uuid
 import threading
 import time
 from pathlib import Path
@@ -11,7 +14,7 @@ from typing import Any, Literal
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Request
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, ImageOps
 from pydantic import BaseModel
@@ -65,7 +68,52 @@ app.add_middleware(
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID"],
 )
+
+access_logger = logging.getLogger("fishid.access")
+access_logger.setLevel(logging.INFO)
+if not access_logger.handlers:
+    _access_handler = logging.StreamHandler()
+    _access_handler.setFormatter(logging.Formatter("%(message)s"))
+    access_logger.addHandler(_access_handler)
+    access_logger.propagate = False
+
+REQUEST_ID_HEADER = "X-Request-ID"
+_REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
+def resolve_request_id(incoming: str | None) -> str:
+    """Reuse a safe incoming request id, otherwise generate a new UUID."""
+    if incoming and _REQUEST_ID_PATTERN.fullmatch(incoming):
+        return incoming
+    return str(uuid.uuid4())
+
+
+@app.middleware("http")
+async def request_id_middleware(request: Request, call_next):
+    request_id = resolve_request_id(request.headers.get(REQUEST_ID_HEADER))
+    started = time.perf_counter()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        response.headers[REQUEST_ID_HEADER] = request_id
+        return response
+    finally:
+        access_logger.info(
+            json.dumps(
+                {
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": status_code,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                }
+            )
+        )
+
+
 
 _MODEL_CACHE: dict[str, Any] | None = None
 _MODEL_LOAD_ERROR: str | None = None
