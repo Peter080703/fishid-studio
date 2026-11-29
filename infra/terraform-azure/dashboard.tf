@@ -1,13 +1,13 @@
 # =============================================================================
 # Painel Unificado no Portal do Azure (100% Gratuito)
 #
-# Tiles incluídos (métricas nativas do Azure Monitor + Cost Management):
-#   0. Links Rápidos e Resumo Operacional
+# Tiles incluídos (métricas nativas do Azure Monitor):
+#   0. Controle Central e Links Diretos (Site, Custos, Orçamento, Saldo Estudante)
 #   1. Mapa de Recursos do Resource Group
-#   2. Status ON / Standby em tempo real (métrica `Replicas`: 1 = ON, 0 = Standby)
-#   3. Requisições HTTP (`Requests`) no Frontend e Backend
-#   4. Consumo de Memória (`MemoryWorkingSetBytes`) no Frontend e Backend
-#   5. Custo Atual Acumulado no Mês por Recurso (Cost Analysis)
+#   2. Status ON (1) / Standby (0) em tempo real (`Replicas`)
+#   3. Acessos / Requisições HTTP (`Requests`)
+#   4. Consumo de Memória RAM (`MemoryWorkingSetBytes`)
+#   5. Consumo de CPU (`UsageNanoCores`)
 # =============================================================================
 
 resource "azurerm_portal_dashboard" "fishid" {
@@ -39,7 +39,7 @@ resource "azurerm_portal_dashboard" "fishid" {
                       - **URL Direta Azure:** https://${azurerm_container_app.frontend.ingress[0].fqdn}
                       - **Backend API:** Privado (`external_enabled = false`)
                       - **Orçamento / Kill-Switch:** US$ ${var.monthly_budget_usd}/mês ([Ver Budgets](https://portal.azure.com/#resource${azurerm_resource_group.main.id}/budgets))
-                      - **Custos Detalhados:** [Abrir Cost Analysis](https://portal.azure.com/#resource${azurerm_resource_group.main.id}/costanalysis) · [Saldo US$ 100 Estudante](https://portal.azure.com/#blade/Microsoft_Azure_Education/EducationMenuBlade/overview)
+                      - **Custos Atuais:** [Abrir Cost Analysis por Recurso](https://portal.azure.com/#resource${azurerm_resource_group.main.id}/costanalysis) · [Saldo US$ 100 Estudante](https://portal.azure.com/#blade/Microsoft_Azure_Education/EducationMenuBlade/overview)
                     EOT
                   }
                 }
@@ -71,15 +71,21 @@ resource "azurerm_portal_dashboard" "fishid" {
             metadata = {
               inputs = [
                 {
-                  name = "options"
-                  value = {
+                  name       = "sharedTimeRange"
+                  isOptional = true
+                }
+              ]
+              type = "Extension/Microsoft_Azure_Monitoring/PartType/MetricsChartPart"
+              settings = {
+                content = {
+                  options = {
                     chart = {
                       metrics = [
                         {
                           resourceMetadata = { id = azurerm_container_app.frontend.id }
                           name             = "Replicas"
-                          aggregationType  = 3 # Max (1 = ON, 0 = Standby)
-                          namespace        = "Microsoft.App/containerApps"
+                          aggregationType  = 3
+                          namespace        = "microsoft.app/containerapps"
                           metricVisualization = {
                             displayName = "Frontend (1=ON, 0=Standby)"
                           }
@@ -88,26 +94,20 @@ resource "azurerm_portal_dashboard" "fishid" {
                           resourceMetadata = { id = azurerm_container_app.backend.id }
                           name             = "Replicas"
                           aggregationType  = 3
-                          namespace        = "Microsoft.App/containerApps"
+                          namespace        = "microsoft.app/containerapps"
                           metricVisualization = {
                             displayName = "Backend API (1=ON, 0=Standby)"
                           }
                         }
                       ]
-                      title             = "Status dos Containers (1 = ON | 0 = Standby)"
-                      titleKind         = 2
-                      visualization     = { chartType = 2 }
-                      timespan          = { relative = { duration = 86400000 } }
-                      granularity       = "PT5M"
-                      grouping          = { dimension = "" }
-                      disableBrush      = false
-                      showLegend        = true
-                      yAxis             = { min = 0, max = 2 }
+                      title         = "Status dos Containers (1 = ON | 0 = Standby)"
+                      titleKind     = 2
+                      visualization = { chartType = 2 }
+                      timespan      = { relative = { duration = 86400000 } }
                     }
                   }
                 }
-              ]
-              type = "Extension/Microsoft_Azure_Monitoring/PartType/MetricsChartPart"
+              }
             }
           }
 
@@ -117,15 +117,21 @@ resource "azurerm_portal_dashboard" "fishid" {
             metadata = {
               inputs = [
                 {
-                  name = "options"
-                  value = {
+                  name       = "sharedTimeRange"
+                  isOptional = true
+                }
+              ]
+              type = "Extension/Microsoft_Azure_Monitoring/PartType/MetricsChartPart"
+              settings = {
+                content = {
+                  options = {
                     chart = {
                       metrics = [
                         {
                           resourceMetadata = { id = azurerm_container_app.frontend.id }
                           name             = "Requests"
-                          aggregationType  = 1 # Total
-                          namespace        = "Microsoft.App/containerApps"
+                          aggregationType  = 1
+                          namespace        = "microsoft.app/containerapps"
                           metricVisualization = {
                             displayName = "Frontend — Requisições"
                           }
@@ -134,7 +140,7 @@ resource "azurerm_portal_dashboard" "fishid" {
                           resourceMetadata = { id = azurerm_container_app.backend.id }
                           name             = "Requests"
                           aggregationType  = 1
-                          namespace        = "Microsoft.App/containerApps"
+                          namespace        = "microsoft.app/containerapps"
                           metricVisualization = {
                             displayName = "Backend API — Requisições"
                           }
@@ -144,31 +150,34 @@ resource "azurerm_portal_dashboard" "fishid" {
                       titleKind     = 2
                       visualization = { chartType = 3 }
                       timespan      = { relative = { duration = 86400000 } }
-                      granularity   = "PT15M"
-                      showLegend    = true
                     }
                   }
                 }
-              ]
-              type = "Extension/Microsoft_Azure_Monitoring/PartType/MetricsChartPart"
+              }
             }
           }
 
-          # 4. Consumo de Memória (`MemoryWorkingSetBytes`)
+          # 4. Consumo de Memória RAM (`MemoryWorkingSetBytes`)
           "4" = {
             position = { x = 0, y = 7, colSpan = 6, rowSpan = 4 }
             metadata = {
               inputs = [
                 {
-                  name = "options"
-                  value = {
+                  name       = "sharedTimeRange"
+                  isOptional = true
+                }
+              ]
+              type = "Extension/Microsoft_Azure_Monitoring/PartType/MetricsChartPart"
+              settings = {
+                content = {
+                  options = {
                     chart = {
                       metrics = [
                         {
                           resourceMetadata = { id = azurerm_container_app.frontend.id }
                           name             = "MemoryWorkingSetBytes"
-                          aggregationType  = 4 # Avg
-                          namespace        = "Microsoft.App/containerApps"
+                          aggregationType  = 4
+                          namespace        = "microsoft.app/containerapps"
                           metricVisualization = {
                             displayName = "Frontend RAM"
                           }
@@ -177,7 +186,7 @@ resource "azurerm_portal_dashboard" "fishid" {
                           resourceMetadata = { id = azurerm_container_app.backend.id }
                           name             = "MemoryWorkingSetBytes"
                           aggregationType  = 4
-                          namespace        = "Microsoft.App/containerApps"
+                          namespace        = "microsoft.app/containerapps"
                           metricVisualization = {
                             displayName = "Backend RAM (Keras)"
                           }
@@ -187,44 +196,53 @@ resource "azurerm_portal_dashboard" "fishid" {
                       titleKind     = 2
                       visualization = { chartType = 2 }
                       timespan      = { relative = { duration = 86400000 } }
-                      granularity   = "PT5M"
-                      showLegend    = true
                     }
                   }
                 }
-              ]
-              type = "Extension/Microsoft_Azure_Monitoring/PartType/MetricsChartPart"
+              }
             }
           }
 
-          # 5. Custo Atual Acumulado no Mês por Serviço (Cost Analysis)
+          # 5. Consumo de CPU (`UsageNanoCores`)
           "5" = {
             position = { x = 6, y = 7, colSpan = 6, rowSpan = 4 }
             metadata = {
               inputs = [
                 {
-                  name  = "scope"
-                  value = azurerm_resource_group.main.id
-                },
-                {
-                  name  = "view"
-                  value = "CostByResource"
-                },
-                {
-                  name  = "currency"
-                  value = "USD"
+                  name       = "sharedTimeRange"
+                  isOptional = true
                 }
               ]
-              type = "Extension/Microsoft_Azure_CostManagement/PartType/CostAnalysisPinPart"
+              type = "Extension/Microsoft_Azure_Monitoring/PartType/MetricsChartPart"
               settings = {
                 content = {
-                  settings = {
-                    scope       = azurerm_resource_group.main.id
-                    displayName = "Custo Atual do Mês por Recurso (FishID Studio)"
-                    timeframe   = "MonthToDate"
-                    granularity = "Accumulated"
-                    chart       = "Table"
-                    grouping    = "ResourceId"
+                  options = {
+                    chart = {
+                      metrics = [
+                        {
+                          resourceMetadata = { id = azurerm_container_app.frontend.id }
+                          name             = "UsageNanoCores"
+                          aggregationType  = 4
+                          namespace        = "microsoft.app/containerapps"
+                          metricVisualization = {
+                            displayName = "Frontend CPU"
+                          }
+                        },
+                        {
+                          resourceMetadata = { id = azurerm_container_app.backend.id }
+                          name             = "UsageNanoCores"
+                          aggregationType  = 4
+                          namespace        = "microsoft.app/containerapps"
+                          metricVisualization = {
+                            displayName = "Backend CPU (Keras)"
+                          }
+                        }
+                      ]
+                      title         = "Consumo de CPU (Últimas 24h)"
+                      titleKind     = 2
+                      visualization = { chartType = 2 }
+                      timespan      = { relative = { duration = 86400000 } }
+                    }
                   }
                 }
               }
