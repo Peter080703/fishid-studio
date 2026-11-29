@@ -1,3 +1,4 @@
+import subprocess
 import sys
 from pathlib import Path
 
@@ -5,6 +6,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import monitoramento_em  # noqa: E402
 from monitoramento_em import (  # noqa: E402
     ALL_CLASSES,
     DISTRACTOR_CLASSES,
@@ -13,6 +15,7 @@ from monitoramento_em import (  # noqa: E402
     PERSON_CLASS,
     PERSON_CLASS_ID,
     PROMPT_TO_GROUP_PT,
+    _gpu_temp_c,
     should_accept_expanded_sam_mask,
 )
 
@@ -59,3 +62,20 @@ def test_em_class_constants_and_prompt_group_invariants():
     assert ALL_CLASSES == FISH_CLASSES + [PERSON_CLASS] + DISTRACTOR_CLASSES
     distractor_ids = {ALL_CLASSES.index(c) for c in DISTRACTOR_CLASSES}
     assert FISH_CLASS_IDS.isdisjoint(distractor_ids)
+
+
+def test_gpu_temp_c_formats_output_and_falls_back_to_nd(monkeypatch):
+    monkeypatch.setattr(monitoramento_em.subprocess, "check_output", lambda *a, **kw: "62, 85\n")
+    assert _gpu_temp_c() == "62C (uso GPU: 85%)"
+
+    def _raise_fnf(*a, **kw):
+        raise FileNotFoundError()
+
+    monkeypatch.setattr(monitoramento_em.subprocess, "check_output", _raise_fnf)
+    assert _gpu_temp_c() == "N/D"
+
+    def _raise_timeout(*a, **kw):
+        raise subprocess.TimeoutExpired(cmd="nvidia-smi", timeout=5)
+
+    monkeypatch.setattr(monitoramento_em.subprocess, "check_output", _raise_timeout)
+    assert _gpu_temp_c() == "N/D"
