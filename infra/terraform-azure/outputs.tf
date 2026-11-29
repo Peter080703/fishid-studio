@@ -51,3 +51,8 @@ output "nightly_shutdown_schedule" {
   description = "Horário diário configurado para desligamento automático dos Container Apps (horário de Brasília)."
   value       = var.enable_nightly_shutdown ? format("%02d:00 BRT (E. South America Standard Time)", var.nightly_shutdown_hour_brt) : "disabled"
 }
+
+output "morning_startup_schedule" {
+  description = "Horário diário configurado para religamento automático dos Container Apps (horário de Brasília)."
+  value       = var.enable_morning_startup ? format("%02d:00 BRT (E. South America Standard Time)", var.morning_startup_hour_brt) : "disabled"
+}

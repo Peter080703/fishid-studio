@@ -205,6 +205,23 @@ variable "nightly_shutdown_hour_brt" {
   }
 }
 
+variable "enable_morning_startup" {
+  description = "Se true, cria Logic App agendada (gratuita) para religar os Container Apps pela manhã no horário configurado (horário de Brasília). Com min_replicas=0, permanece em 0 réplicas até receber acesso."
+  type        = bool
+  default     = true
+}
+
+variable "morning_startup_hour_brt" {
+  description = "Hora do religamento automático diário no fuso de Brasília (0 a 23; padrão: 8 = 08h00 BRT)."
+  type        = number
+  default     = 8
+
+  validation {
+    condition     = floor(var.morning_startup_hour_brt) == var.morning_startup_hour_brt && var.morning_startup_hour_brt >= 0 && var.morning_startup_hour_brt <= 23
+    error_message = "morning_startup_hour_brt deve ser um número inteiro entre 0 e 23."
+  }
+}
+
 variable "frontend_idle_timeout_minutes" {
   description = "Minutos sem interação do usuário antes de encerrar automaticamente o WebSocket da aba do Streamlit (permite scale-to-zero em 5 min; 0 desativa)."
   type        = number
