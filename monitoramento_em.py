@@ -177,6 +177,25 @@ def _infer_fish_group(obs_list: list[dict]) -> tuple[str, float]:
     return best_grp, round(scores[best_grp] / total, 3)
 
 
+def classify_biometry_quality(
+    valid_frames: int,
+    rel_error_pct: float,
+    touches_border: bool = False,
+) -> str:
+    """Selo de qualidade biométrica (ALTA / MEDIA / PARCIAL) de um peixe medido.
+
+    Regra pura e testável, extraída do laço principal do vídeo:
+      - "PARCIAL" se o peixe toca a borda do quadro ou há menos de 2 frames válidos.
+      - "ALTA" se há ao menos 5 frames válidos e o erro relativo estimado é <= 5%.
+      - "MEDIA" nos demais casos.
+    """
+    if touches_border or valid_frames < 2:
+        return "PARCIAL"
+    if valid_frames >= 5 and rel_error_pct <= 5.0:
+        return "ALTA"
+    return "MEDIA"
+
+
 _fishid_api_warned = False
 
 
@@ -1061,12 +1080,11 @@ def run_experiment(args: argparse.Namespace) -> Path:
             else:
                 err_pct = 8.0 + 15.0 * best_obs["person_overlap"]
 
-            if best_obs["person_overlap"] <= 0.15 and err_pct <= 9.0 and len(intact_items) >= 2:
-                qualidade = "ALTA"
-            elif best_obs["person_overlap"] <= 0.35 and err_pct <= 16.0:
-                qualidade = "MEDIA"
-            else:
-                qualidade = "PARCIAL"
+            qualidade = classify_biometry_quality(
+                valid_frames=len(intact_items),
+                rel_error_pct=err_pct,
+                touches_border=bool(best_obs["toca_borda"]),
+            )
 
             # Salva recorte limpo para classificação de espécie (ConvNeXt-Tiny)
             mx1, my1, mx2, my2 = best_meas["mask_bbox"]
