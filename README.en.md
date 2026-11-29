@@ -239,14 +239,23 @@ Looking to deploy **FishID Studio** in commercial fisheries, environmental agenc
 
 ---
 
-## 💙 Supporters (GitHub Sponsors)
+## 💙 Supporters (One-Time or Monthly)
 
-**FishID Studio** is open-source marine science software. Sponsorships on [GitHub Sponsors](https://github.com/sponsors/viniciusscience) directly fund:
-- **Cloud hosting** for the live API and public demo;
-- **GPU compute** to train additional species and publish reproducible benchmarks;
-- **Taxonomic labeling & curation** of pelagic species and onboard deck datasets.
+**FishID Studio** is open-source marine science software. You can support the project with a **one-time donation (no subscription)** or monthly sponsorship on GitHub Sponsors:
 
-> *Be the first supporter featured on this wall — one-time or monthly sponsorships at [github.com/sponsors/viniciusscience](https://github.com/sponsors/viniciusscience).*
+<p align="center">
+  <a href="https://github.com/sponsors/viniciusscience?frequency=one-time"><img src="https://img.shields.io/badge/☕_One--Time_Donation-No_Subscription-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Make a one-time donation on GitHub Sponsors"/></a>
+  &nbsp;
+  <a href="https://github.com/sponsors/viniciusscience"><img src="https://img.shields.io/badge/💙_Monthly_Sponsor-GitHub_Sponsors-0A385C?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor monthly on GitHub Sponsors"/></a>
+</p>
+
+| Contribution | What it directly funds in FishID Studio |
+| :--- | :--- |
+| **US$ 5 (one-time or monthly)** | Cloud hosting for the live API and public demo |
+| **US$ 15 (one-time or monthly)** | GPU compute to train new marine species and publish open benchmarks |
+| **US$ 50+ (one-time or monthly)** | Taxonomic labeling, curation, and validation on new onboard EM video datasets |
+
+> *Be the first supporter featured on this wall — choose any one-time or monthly amount at [github.com/sponsors/viniciusscience](https://github.com/sponsors/viniciusscience?frequency=one-time).*
 
 ---
 

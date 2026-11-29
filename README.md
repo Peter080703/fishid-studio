@@ -249,14 +249,23 @@ Agradecemos a todos os pesquisadores e desenvolvedores que contribuem com códig
 
 ---
 
-## 💙 Apoiadores (GitHub Sponsors)
+## 💙 Apoiadores (Doação Única ou Mensal)
 
-O **FishID Studio** é um projeto científico aberto. Contribuições via [GitHub Sponsors](https://github.com/sponsors/viniciusscience) financiam diretamente:
-- **Hospedagem em nuvem** da API e demonstração pública;
-- **Horas de GPU** para treinar novas espécies e publicar benchmarks abertos;
-- **Curadoria e rotulagem taxonômica** de novas espécies pelágicas e dados de convés.
+O **FishID Studio** é um projeto científico aberto. Você pode apoiar com uma **doação única (sem assinatura)** ou mensalmente via GitHub Sponsors:
 
-> *Seja o primeiro apoiador a aparecer nesta parede — apoie com uma doação única ou mensal em [github.com/sponsors/viniciusscience](https://github.com/sponsors/viniciusscience).*
+<p align="center">
+  <a href="https://github.com/sponsors/viniciusscience?frequency=one-time"><img src="https://img.shields.io/badge/☕_Doação_Única-Sem_Assinatura-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Fazer doação única no GitHub Sponsors"/></a>
+  &nbsp;
+  <a href="https://github.com/sponsors/viniciusscience"><img src="https://img.shields.io/badge/💙_Apoio_Mensal-GitHub_Sponsors-0A385C?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Apoiar mensalmente no GitHub Sponsors"/></a>
+</p>
+
+| Contribuição | O que financia diretamente no FishID Studio |
+| :--- | :--- |
+| **US$ 5 (única ou mensal)** | Custos de hospedagem em nuvem da API e demonstração pública |
+| **US$ 15 (única ou mensal)** | Horas de GPU para treinar novas espécies marinhas e publicar benchmarks |
+| **US$ 50+ (única ou mensal)** | Curadoria, rotulagem taxonômica e validação de novos vídeos de convés (EM) |
+
+> *Seja o primeiro apoiador a aparecer nesta parede — escolha qualquer valor (único ou mensal) em [github.com/sponsors/viniciusscience](https://github.com/sponsors/viniciusscience?frequency=one-time). No Brasil, também há opção de apoio rápido via Pix dentro da plataforma ao vivo.*
 
 ---
 
