@@ -138,6 +138,11 @@ def _mask_to_clean_bbox(mask_u8: np.ndarray) -> tuple[int, int, int, int] | None
     return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
 
 
+def compute_mask_area_pct(mask_u8: np.ndarray, inf_area: float) -> float:
+    """Calcula a porcentagem da área da imagem de inferência coberta pela máscara binária."""
+    return round(100.0 * float(np.count_nonzero(mask_u8)) / max(inf_area, 1.0), 2)
+
+
 def _resize_for_inference(img_bgr: np.ndarray, max_side: int) -> tuple[np.ndarray, float]:
     """Redimensiona imagens muito grandes para acelerar YOLO/SAM e retorna o fator de escala."""
     h, w = img_bgr.shape[:2]
@@ -492,7 +497,7 @@ def run_segmentation(
                                 )
                             )
                             mask_saved = True
-                            mask_area_pct = round(100.0 * float(np.count_nonzero(mask_u8)) / max(inf_area, 1.0), 2)
+                            mask_area_pct = compute_mask_area_pct(mask_u8, inf_area)
                             tight = _mask_to_clean_bbox(mask_u8)
                             # UNIÃO da caixa YOLO + máscara SAM 2: preserva bico/rostro fino e nadadeiras longas
                             final_box_inf = merge_yolo_and_sam_bbox(best_box_inf, tight)
