@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import threading
 import time
 from pathlib import Path
 from typing import Any, Literal
@@ -22,6 +23,13 @@ from storage import get_storage_config, save_contribution, validate_image_qualit
 MODEL_PATH: str = os.getenv("MODEL_PATH", "models/modelo.keras").strip()
 MODEL_GCS_URI: str = os.getenv("MODEL_GCS_URI", "").strip()
 MODEL_URL: str = os.getenv("MODEL_URL", "").strip()
+AZURE_STORAGE_ACCOUNT_URL: str = os.getenv("AZURE_STORAGE_ACCOUNT_URL", "").strip()
+AZURE_STORAGE_CONTAINER_NAME: str = os.getenv("AZURE_STORAGE_CONTAINER_NAME", "models").strip()
+AZURE_STORAGE_BLOB_NAME: str = os.getenv("AZURE_STORAGE_BLOB_NAME", "modelo.keras").strip()
+AZURE_CLIENT_ID: str = os.getenv("AZURE_CLIENT_ID", "").strip()
+MODEL_SHA256: str = os.getenv("MODEL_SHA256", "").strip().lower()
+MAX_UPLOAD_MB: float = float(os.getenv("FISHID_MAX_UPLOAD_MB", "10"))
+ALLOWED_IMAGE_FORMATS: set[str] = {"JPEG", "PNG", "WEBP", "BMP", "TIFF"}
 NORMALIZE_DIV_255: bool = os.getenv("NORMALIZE_DIV_255", "true").lower() == "true"
 PRESERVE_ASPECT_RATIO: bool = os.getenv("PRESERVE_ASPECT_RATIO", "true").lower() == "true"
 DEFAULT_INPUT_SIZE: tuple[int, int] = (320, 320)
@@ -59,6 +67,7 @@ app.add_middleware(
 _MODEL_CACHE: dict[str, Any] | None = None
 _MODEL_LOAD_ERROR: str | None = None
 _MODEL_CHECKED_MTIME: float | None = None
+_MODEL_LOCK = threading.Lock()
 
 
 def _parse_input_size(input_shape: Any) -> tuple[int, int]:
@@ -116,8 +125,55 @@ def _ensure_model_from_gcs(path: Path) -> str | None:
         return f"Falha ao baixar modelo de {MODEL_GCS_URI}: {exc}"
 
 
+def _verify_file_sha256(path: Path) -> str | None:
+    """Valida checksum SHA-256 opcional do modelo baixado."""
+    if not MODEL_SHA256:
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    actual = digest.hexdigest().lower()
+    if actual != MODEL_SHA256:
+        path.unlink(missing_ok=True)
+        return f"Checksum SHA-256 divergente para {path.name} (esperado {MODEL_SHA256[:12]}..., obtido {actual[:12]}...)."
+    return None
+
+
+def _ensure_model_from_azure_blob(path: Path) -> str | None:
+    """Baixa o modelo Keras do Azure Blob Storage usando Managed Identity (Entra ID, sem SAS)."""
+    if path.is_file() or not AZURE_STORAGE_ACCOUNT_URL:
+        return None
+    try:
+        from azure.identity import DefaultAzureCredential, ManagedIdentityCredential
+        from azure.storage.blob import BlobServiceClient
+
+        credential = (
+            ManagedIdentityCredential(client_id=AZURE_CLIENT_ID)
+            if AZURE_CLIENT_ID
+            else DefaultAzureCredential()
+        )
+        client = BlobServiceClient(account_url=AZURE_STORAGE_ACCOUNT_URL, credential=credential)
+        blob_client = client.get_blob_client(
+            container=AZURE_STORAGE_CONTAINER_NAME,
+            blob=AZURE_STORAGE_BLOB_NAME,
+        )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = path.with_suffix(path.suffix + ".download")
+        with tmp_path.open("wb") as fh:
+            stream = blob_client.download_blob(timeout=180)
+            stream.readinto(fh)
+        checksum_err = _verify_file_sha256(tmp_path)
+        if checksum_err:
+            return checksum_err
+        tmp_path.replace(path)
+        return None
+    except Exception as exc:
+        return f"Falha ao baixar modelo do Azure Blob Storage: {exc}"
+
+
 def _ensure_model_from_url(path: Path) -> str | None:
-    """Baixa o modelo Keras via URL HTTPS (ex.: Azure Blob SAS) se não existir localmente."""
+    """Baixa o modelo Keras via URL HTTPS (ex.: GitHub Release) se não existir localmente."""
     if path.is_file() or not MODEL_URL:
         return None
     try:
@@ -133,6 +189,9 @@ def _ensure_model_from_url(path: Path) -> str | None:
                 if not chunk:
                     break
                 out.write(chunk)
+        checksum_err = _verify_file_sha256(tmp_path)
+        if checksum_err:
+            return checksum_err
         tmp_path.replace(path)
         return None
     except Exception as exc:
@@ -142,53 +201,58 @@ def _ensure_model_from_url(path: Path) -> str | None:
 def get_model_state() -> tuple[dict[str, Any] | None, str | None]:
     global _MODEL_CACHE, _MODEL_LOAD_ERROR, _MODEL_CHECKED_MTIME
 
-    path = Path(MODEL_PATH)
-    if not path.is_file():
-        download_error = _ensure_model_from_gcs(path) or _ensure_model_from_url(path)
-        if download_error:
+    with _MODEL_LOCK:
+        path = Path(MODEL_PATH)
+        if not path.is_file():
+            download_error = (
+                _ensure_model_from_azure_blob(path)
+                or _ensure_model_from_gcs(path)
+                or _ensure_model_from_url(path)
+            )
+            if download_error:
+                _MODEL_CACHE = None
+                _MODEL_LOAD_ERROR = download_error
+                _MODEL_CHECKED_MTIME = None
+                return None, _MODEL_LOAD_ERROR
+
+        if not path.is_file():
             _MODEL_CACHE = None
-            _MODEL_LOAD_ERROR = download_error
+            _MODEL_LOAD_ERROR = None
             _MODEL_CHECKED_MTIME = None
+            return None, None
+
+        mtime = path.stat().st_mtime
+        if _MODEL_CACHE is not None and _MODEL_CHECKED_MTIME == mtime:
+            return _MODEL_CACHE, None
+
+        try:
+            import keras
+
+            model = keras.models.load_model(str(path), compile=False)
+            input_shape = model.input_shape
+            output_shape = model.output_shape
+            trainable_params = int(sum(np.prod(w.shape) for w in model.trainable_weights))
+            non_trainable_params = int(sum(np.prod(w.shape) for w in model.non_trainable_weights))
+
+            _MODEL_CACHE = {
+                "model": model,
+                "model_name": getattr(model, "name", path.stem),
+                "input_shape": list(input_shape) if isinstance(input_shape, tuple) else input_shape,
+                "input_size": _parse_input_size(input_shape),
+                "output_shape": list(output_shape) if isinstance(output_shape, tuple) else output_shape,
+                "num_classes": _parse_num_classes(output_shape),
+                "total_params": int(model.count_params()),
+                "trainable_params": trainable_params,
+                "non_trainable_params": non_trainable_params,
+            }
+            _MODEL_LOAD_ERROR = None
+            _MODEL_CHECKED_MTIME = mtime
+            return _MODEL_CACHE, None
+        except Exception as exc:
+            _MODEL_CACHE = None
+            _MODEL_LOAD_ERROR = str(exc)
+            _MODEL_CHECKED_MTIME = mtime
             return None, _MODEL_LOAD_ERROR
-
-    if not path.is_file():
-        _MODEL_CACHE = None
-        _MODEL_LOAD_ERROR = None
-        _MODEL_CHECKED_MTIME = None
-        return None, None
-
-    mtime = path.stat().st_mtime
-    if _MODEL_CACHE is not None and _MODEL_CHECKED_MTIME == mtime:
-        return _MODEL_CACHE, None
-
-    try:
-        import keras
-
-        model = keras.models.load_model(str(path), compile=False)
-        input_shape = model.input_shape
-        output_shape = model.output_shape
-        trainable_params = int(sum(np.prod(w.shape) for w in model.trainable_weights))
-        non_trainable_params = int(sum(np.prod(w.shape) for w in model.non_trainable_weights))
-
-        _MODEL_CACHE = {
-            "model": model,
-            "model_name": getattr(model, "name", path.stem),
-            "input_shape": list(input_shape) if isinstance(input_shape, tuple) else input_shape,
-            "input_size": _parse_input_size(input_shape),
-            "output_shape": list(output_shape) if isinstance(output_shape, tuple) else output_shape,
-            "num_classes": _parse_num_classes(output_shape),
-            "total_params": int(model.count_params()),
-            "trainable_params": trainable_params,
-            "non_trainable_params": non_trainable_params,
-        }
-        _MODEL_LOAD_ERROR = None
-        _MODEL_CHECKED_MTIME = mtime
-        return _MODEL_CACHE, None
-    except Exception as exc:
-        _MODEL_CACHE = None
-        _MODEL_LOAD_ERROR = str(exc)
-        _MODEL_CHECKED_MTIME = mtime
-        return None, _MODEL_LOAD_ERROR
 
 
 def get_effective_class_names(model_bundle: dict[str, Any] | None) -> list[str]:
@@ -369,6 +433,30 @@ class ContributionResponse(BaseModel):
     location: str
 
 
+def _read_and_validate_image(raw_bytes: bytes) -> Image.Image:
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Arquivo de imagem vazio.")
+    max_bytes = int(MAX_UPLOAD_MB * 1024 * 1024)
+    if len(raw_bytes) > max_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Imagem excede o limite permitido de {MAX_UPLOAD_MB:.0f} MB.",
+        )
+    try:
+        img = Image.open(io.BytesIO(raw_bytes))
+        fmt = (img.format or "").upper()
+        if fmt and fmt not in ALLOWED_IMAGE_FORMATS:
+            raise HTTPException(
+                status_code=415,
+                detail=f"Formato de imagem não suportado ({fmt}). Use JPEG, PNG, WEBP, BMP ou TIFF.",
+            )
+        return img.convert("RGB")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Imagem inválida: {exc}") from exc
+
+
 # Document the success bodies independently of response serialization.
 @app.get(
     "/health",
@@ -380,6 +468,35 @@ class ContributionResponse(BaseModel):
 )
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get(
+    "/health/live",
+    tags=["System"],
+    summary="Liveness probe",
+    description="Lightweight process liveness probe (never runs inference or external calls).",
+    response_model=None,
+    responses={200: {"model": HealthResponse}},
+)
+def health_live() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get(
+    "/health/ready",
+    tags=["System"],
+    summary="Readiness probe",
+    description="Returns 200 when the model is ready (or in local demo mode without remote model configured); returns 503 if remote model loading fails.",
+    response_model=None,
+)
+def health_ready() -> dict[str, Any]:
+    expects_remote = bool(AZURE_STORAGE_ACCOUNT_URL or MODEL_GCS_URI or MODEL_URL)
+    bundle, err = get_model_state()
+    if err:
+        raise HTTPException(status_code=503, detail=f"Modelo indisponível: {err}")
+    if expects_remote and bundle is None:
+        raise HTTPException(status_code=503, detail="Modelo remoto ainda não carregado.")
+    return {"status": "ready", "mode": "real" if bundle is not None else "demo"}
 
 
 @app.get("/species")
@@ -454,12 +571,7 @@ async def predict_endpoint(
     hint_species: str | None = Form(default=None),
 ) -> dict[str, Any]:
     raw_bytes = await file.read()
-    if not raw_bytes:
-        raise HTTPException(status_code=400, detail="Arquivo de imagem vazio.")
-    try:
-        pil_img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Imagem inválida: {exc}") from exc
+    pil_img = _read_and_validate_image(raw_bytes)
 
     bundle, _ = get_model_state()
     return predict_rgb_array(np.asarray(pil_img), bundle, hint_species=hint_species)
@@ -485,10 +597,8 @@ async def contribute_endpoint(
 ) -> dict[str, Any]:
     """Salva foto enviada por usuário + metadados no storage configurado (Local, AWS S3 ou GCS)."""
     raw_bytes = await file.read()
-    if not raw_bytes:
-        raise HTTPException(status_code=400, detail="Arquivo de imagem vazio.")
+    pil_img = _read_and_validate_image(raw_bytes)
     try:
-        pil_img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
         ok_quality, reason, quality_metrics = validate_image_quality(pil_img)
         if not ok_quality:
             raise HTTPException(status_code=422, detail=reason)

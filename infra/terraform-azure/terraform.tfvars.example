@@ -11,19 +11,34 @@ subscription_id = "00000000-0000-0000-0000-000000000000"
 location    = "brazilsouth"
 environment = "staging"
 
-# Deixe vazio no primeiro apply (-Bootstrap). Depois use imagens grátis no GHCR:
-#   ghcr.io/viniciusscience/fishid-studio-backend:v1.0.0
-#   ghcr.io/viniciusscience/fishid-studio-frontend:v1.0.0
+# Deixe vazio no primeiro apply (-Bootstrap).
+# Em produção/staging, use tags imutáveis por commit SHA ou digest no GHCR:
+#   ghcr.io/viniciusscience/fishid-studio-backend:sha-abc123456789
+#   ghcr.io/viniciusscience/fishid-studio-frontend:sha-abc123456789
 backend_image  = ""
 frontend_image = ""
 
-# Proteção Free Grant: min_replicas = 0 (desliga ocioso) + max_replicas = 1
-max_replicas = 1
+# Recursos Consumption (proporção obrigatória: 2 GiB por 1 vCPU)
+backend_cpu     = 1.0
+backend_memory  = "2Gi"
+frontend_cpu    = 0.5
+frontend_memory = "1Gi"
+max_replicas    = 1
 
-# Domínio próprio (ative após configurar TXT + CNAME na aba DNS da Namify)
-custom_domain = ""
+# Domínio próprio opcional + certificado HTTPS gerenciado (configure DNS antes)
+custom_domain              = ""
+enable_managed_certificate = true
+domain_control_validation  = "HTTP"
 
-# Alerta por e-mail + Kill-Switch automático em US$ 2 (~R$ 10)
-alert_email               = "seu-email@gmail.com"
-monthly_budget_usd        = 2
-enable_budget_kill_switch = true
+# Orçamento operacional e Kill-Switch automático (não é teto rígido absoluto)
+alert_email                 = "seu-email@instituicao.edu.br"
+monthly_budget_usd          = 2
+budget_start_date           = "" # Opcional: "2026-11-01T00:00:00Z"
+enable_budget_kill_switch   = true
+use_custom_kill_switch_role = true
+
+# Modelo e segurança da API
+model_blob_name            = "modelo.keras"
+model_sha256               = ""
+disable_storage_shared_key = false
+max_upload_mb              = 10

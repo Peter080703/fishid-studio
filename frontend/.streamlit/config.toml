@@ -6,4 +6,4 @@ textColor = "#0F172A"
 font = "sans serif"
 
 [server]
-maxUploadSize = 200
+maxUploadSize = 50

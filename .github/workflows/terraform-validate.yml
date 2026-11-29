@@ -1,0 +1,48 @@
+name: Terraform Validation
+
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+      - ".github/workflows/terraform-validate.yml"
+  push:
+    branches: [main]
+    paths:
+      - "infra/**"
+      - ".github/workflows/terraform-validate.yml"
+
+# Permissões estritamente de leitura — seguro para PRs de forks (nenhuma credencial cloud)
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate (${{ matrix.stack }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        stack:
+          - infra/terraform-azure
+          - infra/terraform
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.2"
+
+      - name: Terraform Format Check
+        working-directory: ${{ matrix.stack }}
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Init (backend=false)
+        working-directory: ${{ matrix.stack }}
+        run: terraform init -backend=false -input=false
+
+      - name: Terraform Validate
+        working-directory: ${{ matrix.stack }}
+        run: terraform validate
