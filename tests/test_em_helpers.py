@@ -5,7 +5,16 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from monitoramento_em import should_accept_expanded_sam_mask  # noqa: E402
+from monitoramento_em import (  # noqa: E402
+    ALL_CLASSES,
+    DISTRACTOR_CLASSES,
+    FISH_CLASS_IDS,
+    FISH_CLASSES,
+    PERSON_CLASS,
+    PERSON_CLASS_ID,
+    PROMPT_TO_GROUP_PT,
+    should_accept_expanded_sam_mask,
+)
 
 
 @pytest.mark.parametrize(
@@ -39,3 +48,14 @@ from monitoramento_em import should_accept_expanded_sam_mask  # noqa: E402
 )
 def test_should_accept_expanded_sam_mask(area_box, area_pt, inter_with_box, frame_area, expected):
     assert should_accept_expanded_sam_mask(area_box, area_pt, inter_with_box, frame_area) is expected
+
+
+def test_em_class_constants_and_prompt_group_invariants():
+    for prompt in FISH_CLASSES:
+        assert prompt in PROMPT_TO_GROUP_PT
+        assert PROMPT_TO_GROUP_PT[prompt].strip()
+    assert FISH_CLASS_IDS == set(range(len(FISH_CLASSES)))
+    assert PERSON_CLASS_ID == len(FISH_CLASSES)
+    assert ALL_CLASSES == FISH_CLASSES + [PERSON_CLASS] + DISTRACTOR_CLASSES
+    distractor_ids = {ALL_CLASSES.index(c) for c in DISTRACTOR_CLASSES}
+    assert FISH_CLASS_IDS.isdisjoint(distractor_ids)
