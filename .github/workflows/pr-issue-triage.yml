@@ -1,0 +1,77 @@
+name: PR issue triage
+
+# Checks that each PR closes an issue assigned to its author (Issue-First Review Policy).
+# Uses pull_request_target so it can label and comment on fork PRs.
+# SECURITY: this workflow must never check out or run code from the PR.
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const LABEL = 'needs-issue-assignment';
+            const MARKER = '<!-- issue-first-triage -->';
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+            const author = pr.user.login;
+
+            if (['OWNER', 'MEMBER', 'COLLABORATOR'].includes(pr.author_association)) return;
+            if (pr.user.type === 'Bot') return;
+
+            const refs = [...(pr.body || '').matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)/gi)].map(m => Number(m[1]));
+
+            let problem = null;
+            if (refs.length === 0) {
+              problem = 'it does not reference an issue with `Closes #<number>`';
+            } else {
+              let ok = false;
+              for (const n of refs) {
+                try {
+                  const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number: n });
+                  if (!issue.pull_request && issue.state === 'open' && issue.assignees.some(a => a.login === author)) { ok = true; break; }
+                } catch (e) { /* issue not found */ }
+              }
+              if (!ok) problem = `the referenced issue (#${refs.join(', #')}) is not open and assigned to @${author}`;
+            }
+
+            const labels = pr.labels.map(l => l.name);
+            if (!problem) {
+              if (labels.includes(LABEL)) {
+                await github.rest.issues.removeLabel({ owner, repo, issue_number: pr.number, name: LABEL }).catch(() => {});
+              }
+              return;
+            }
+
+            try {
+              await github.rest.issues.getLabel({ owner, repo, name: LABEL });
+            } catch (e) {
+              await github.rest.issues.createLabel({ owner, repo, name: LABEL, color: 'FBCA04', description: 'PR must close an issue assigned to its author' });
+            }
+            if (!labels.includes(LABEL)) {
+              await github.rest.issues.addLabels({ owner, repo, issue_number: pr.number, labels: [LABEL] });
+            }
+
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: pr.number, per_page: 100 });
+            if (comments.some(c => (c.body || '').includes(MARKER))) return;
+
+            await github.rest.issues.createComment({
+              owner, repo, issue_number: pr.number,
+              body: `${MARKER}
+            Thanks for your contribution, @${author}! This PR is on hold because ${problem}.
+
+            To get it reviewed (see [CONTRIBUTING.md](https://github.com/${owner}/${repo}/blob/main/CONTRIBUTING.md#-issue-first-review-policy)):
+            1. Comment \`/assign\` on the issue you are solving (if nobody else has it).
+            2. Add \`Closes #<number>\` to this PR description.
+
+            The check re-runs automatically when you edit the description.`,
+            });
