@@ -297,6 +297,16 @@ resource "azurerm_container_app" "frontend" {
     target_port      = 8080
     transport        = "auto"
 
+    dynamic "ip_security_restriction" {
+      for_each = var.enable_cloudflare_origin_lockdown ? toset(var.cloudflare_ipv4_cidrs) : toset([])
+      content {
+        name             = "cf-${replace(replace(ip_security_restriction.value, ".", "-"), "/", "-")}"
+        action           = "Allow"
+        ip_address_range = ip_security_restriction.value
+        description      = "Cloudflare edge proxy IPv4"
+      }
+    }
+
     traffic_weight {
       latest_revision = true
       percentage      = 100

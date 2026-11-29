@@ -1,0 +1,13 @@
+# Copie para `terraform.tfvars` (ignorado pelo Git) e preencha seus dados do Cloudflare.
+cloudflare_api_token = "COLE_SEU_API_TOKEN_CLOUDFLARE_AQUI"
+cloudflare_zone_id   = "COLE_SEU_ZONE_ID_CLOUDFLARE_AQUI"
+
+# Subdomínio desejado (ex.: "app" -> app.seudominio.com, ou "@" para raiz)
+subdomain = "app"
+
+# Valores atuais do ambiente staging na Azure (já preenchidos):
+azure_frontend_fqdn          = "fishid-staging-web.graysky-0eb97c75.brazilsouth.azurecontainerapps.io"
+azure_domain_verification_id = "83805A22DCF1D31E4B89919FB8D3B1B6D883081ECA15D654FEB65AC8C09DF229"
+
+# Passo 1 (validação inicial do certificado na Azure): use false -> depois mude para true
+proxied = true

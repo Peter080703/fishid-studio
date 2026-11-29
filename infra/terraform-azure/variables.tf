@@ -142,6 +142,34 @@ variable "domain_control_validation" {
   }
 }
 
+variable "enable_cloudflare_origin_lockdown" {
+  description = "Se true, restringe o ingress do Frontend APENAS às faixas IPv4 oficiais do Cloudflare (impede bots de contornar o Cloudflare via *.azurecontainerapps.io). Ative somente após apontar o domínio no Cloudflare."
+  type        = bool
+  default     = false
+}
+
+variable "cloudflare_ipv4_cidrs" {
+  description = "Faixas IPv4 oficiais de saída do Cloudflare (https://www.cloudflare.com/ips-v4/)."
+  type        = list(string)
+  default = [
+    "173.245.48.0/20",
+    "103.21.244.0/22",
+    "103.22.200.0/22",
+    "103.31.4.0/22",
+    "141.101.64.0/18",
+    "108.162.192.0/18",
+    "190.93.240.0/20",
+    "188.114.96.0/20",
+    "197.234.240.0/22",
+    "198.41.128.0/17",
+    "162.158.0.0/15",
+    "104.16.0.0/13",
+    "104.24.0.0/14",
+    "172.64.0.0/13",
+    "131.0.72.0/22",
+  ]
+}
+
 # --- Guardrail Financeiro + Kill-Switch Automático ---
 
 variable "alert_email" {
