@@ -264,3 +264,38 @@ variable "coauthor_name" {
   type        = string
   default     = "Prof. Dr. Rodrigo Sant'Ana"
 }
+
+# --- Variáveis Opcionais do Frontend (preencha apenas no terraform.tfvars local) ---
+
+variable "pix_key" {
+  description = "Chave PIX opcional para apoio à pesquisa (armazenada como Secret no Container App; nunca commitar)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "pix_payload" {
+  description = "Payload PIX Copia-e-Cola opcional (armazenado como Secret no Container App; nunca commitar)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "support_url" {
+  description = "URL opcional de apoio ao projeto."
+  type        = string
+  default     = ""
+}
+
+variable "gdrive_folder_url" {
+  description = "URL opcional da pasta pública/compartilhada no Google Drive com fotos da galeria."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "em_experiments_blob_name" {
+  description = "Nome do arquivo ZIP com os experimentos de monitoramento no convés (EM) no container privado 'models'."
+  type        = string
+  default     = "experimentos_em.zip"
+}

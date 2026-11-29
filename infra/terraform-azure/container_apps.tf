@@ -155,6 +155,35 @@ resource "azurerm_container_app" "frontend" {
   workload_profile_name        = "Consumption"
   tags                         = local.common_tags
 
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.backend.id]
+  }
+
+  dynamic "secret" {
+    for_each = var.pix_key != "" ? [1] : []
+    content {
+      name  = "pix-key"
+      value = var.pix_key
+    }
+  }
+
+  dynamic "secret" {
+    for_each = var.pix_payload != "" ? [1] : []
+    content {
+      name  = "pix-payload"
+      value = var.pix_payload
+    }
+  }
+
+  dynamic "secret" {
+    for_each = var.gdrive_folder_url != "" ? [1] : []
+    content {
+      name  = "gdrive-folder-url"
+      value = var.gdrive_folder_url
+    }
+  }
+
   template {
     min_replicas = 0
     max_replicas = var.max_replicas
@@ -189,6 +218,54 @@ resource "azurerm_container_app" "frontend" {
       env {
         name  = "COAUTHOR_NAME"
         value = var.coauthor_name
+      }
+      env {
+        name  = "SUPPORT_URL"
+        value = var.support_url
+      }
+      env {
+        name  = "EM_EXPERIMENTS_DIR"
+        value = "/tmp/experimentos_em"
+      }
+      env {
+        name  = "AZURE_STORAGE_ACCOUNT_URL"
+        value = azurerm_storage_account.main.primary_blob_endpoint
+      }
+      env {
+        name  = "AZURE_STORAGE_CONTAINER_NAME"
+        value = azurerm_storage_container.models.name
+      }
+      env {
+        name  = "AZURE_EM_BLOB_NAME"
+        value = var.em_experiments_blob_name
+      }
+      env {
+        name  = "AZURE_CLIENT_ID"
+        value = azurerm_user_assigned_identity.backend.client_id
+      }
+
+      dynamic "env" {
+        for_each = var.pix_key != "" ? [1] : []
+        content {
+          name        = "PIX_KEY"
+          secret_name = "pix-key"
+        }
+      }
+
+      dynamic "env" {
+        for_each = var.pix_payload != "" ? [1] : []
+        content {
+          name        = "PIX_PAYLOAD"
+          secret_name = "pix-payload"
+        }
+      }
+
+      dynamic "env" {
+        for_each = var.gdrive_folder_url != "" ? [1] : []
+        content {
+          name        = "GDRIVE_FOLDER_URL"
+          secret_name = "gdrive-folder-url"
+        }
       }
 
       liveness_probe {
