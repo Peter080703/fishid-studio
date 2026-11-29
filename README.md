@@ -130,6 +130,8 @@ O modelo atual foi treinado com mais de **6.200 imagens** distribuídas entre 10
 
 ## 🏗️ Arquitetura do Projeto
 
+Para uma visão detalhada da arquitetura, com diagramas, veja [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ```mermaid
 flowchart LR
     User["📱 Celular / 💻 Navegador"] --> Front["frontend/ (Streamlit + PixiJS v8)\nInterface Leve · Aquário WebGL"]

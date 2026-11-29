@@ -130,6 +130,8 @@ The current model was trained on **6,200+ images** covering 10 large migratory m
 
 ## 🏗️ Architecture
 
+For a detailed architecture overview with diagrams, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ```mermaid
 flowchart LR
     User["📱 Mobile / 💻 Browser"] --> Front["frontend/ (Streamlit + PixiJS v8)\nLightweight UI · WebGL Aquarium"]
