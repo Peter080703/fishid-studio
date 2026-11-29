@@ -11,6 +11,8 @@
 <p align="center">
   <a href="https://fishid.tech"><img src="https://img.shields.io/badge/🌐_Live_Platform-fishid.tech-0A385C?style=for-the-badge" alt="Open FishID Studio at fishid.tech"/></a>
   &nbsp;
+  <a href="https://huggingface.co/spaces/viniciusjose/fishid-studio"><img src="https://img.shields.io/badge/🤗_Try_it_on_Hugging_Face-Free_Space-FFD21E?style=for-the-badge" alt="Try FishID Studio on Hugging Face Spaces"/></a>
+  &nbsp;
   <a href="https://github.com/viniciusscience/fishid-studio/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/📦_Benchmark_Model-Release_v1.0.0-0F766E?style=for-the-badge" alt="Benchmark Model v1.0.0"/></a>
 </p>
 
