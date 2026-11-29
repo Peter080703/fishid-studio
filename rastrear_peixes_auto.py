@@ -106,7 +106,21 @@ def _class_name(cls_idx: int) -> str:
     return FISH_PROMPTS[idx] if 0 <= idx < len(FISH_PROMPTS) else str(idx)
 
 
+RESUMO_COLUMNS: list[str] = [
+    "track_id",
+    "frames_visiveis",
+    "primeiro_segundo",
+    "ultimo_segundo",
+    "confianca_media",
+    "largura_media_px",
+    "classe_prevista",
+    "duracao_em_cena_s",
+]
+
+
 def _build_resumo(traj_df: pd.DataFrame) -> pd.DataFrame:
+    if traj_df.empty:
+        return pd.DataFrame(columns=RESUMO_COLUMNS)
     resumo = (
         traj_df.groupby("track_id", as_index=False)
         .agg(
@@ -121,6 +135,28 @@ def _build_resumo(traj_df: pd.DataFrame) -> pd.DataFrame:
     )
     resumo["duracao_em_cena_s"] = (resumo["ultimo_segundo"] - resumo["primeiro_segundo"]).round(2)
     return resumo
+
+
+def summarize_trajectories(traj_rows: list[dict]) -> pd.DataFrame:
+    """Agrega linhas de trajetória por track_id ordenadas por frames_visiveis decrescente."""
+    if not traj_rows:
+        return pd.DataFrame(columns=RESUMO_COLUMNS)
+    traj_df = pd.DataFrame(traj_rows)
+    if "classe_prompt" not in traj_df.columns:
+        resumo = (
+            traj_df.groupby("track_id", as_index=False)
+            .agg(
+                frames_visiveis=("frame", "count"),
+                primeiro_segundo=("tempo_s", "min"),
+                ultimo_segundo=("tempo_s", "max"),
+                confianca_media=("confianca", "mean"),
+                largura_media_px=("largura_px", "mean"),
+            )
+            .sort_values("frames_visiveis", ascending=False)
+        )
+        resumo["duracao_em_cena_s"] = (resumo["ultimo_segundo"] - resumo["primeiro_segundo"]).round(2)
+        return resumo
+    return _build_resumo(traj_df)
 
 
 def run_tracking(
@@ -308,8 +344,8 @@ def run_tracking(
     traj_csv = out_dir / "trajetorias.csv"
     traj_df.to_csv(traj_csv, index=False)
 
-    if not traj_df.empty:
-        _build_resumo(traj_df).to_csv(out_dir / "resumo_individuos.csv", index=False)
+    if traj_rows:
+        summarize_trajectories(traj_rows).to_csv(out_dir / "resumo_individuos.csv", index=False)
 
     print(f"\nRastreamento concluído! Total de peixes únicos: {len(trails)}")
     print(f"Vídeo anotado: {final_video_out}")
