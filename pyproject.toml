@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fishid"
+version = "1.1.0"
+description = "FishID Studio CLI — pelagic fish tracking, curved-body biometrics, and Darwin Core / OBIS export."
+readme = "README.en.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+  { name = "José Vinícius da Silva de Souza" },
+  { name = "Prof. Dr. Rodrigo Sant'Ana" },
+]
+keywords = ["fisheries", "computer-vision", "electronic-monitoring", "obis", "darwin-core", "marine-biology"]
+dependencies = [
+  "numpy>=1.26.0",
+  "pillow>=10.4.0",
+]
+
+[project.optional-dependencies]
+vision = [
+  "opencv-python-headless>=4.10.0",
+  "ultralytics>=8.3.0",
+]
+api = [
+  "fastapi>=0.115.0",
+  "uvicorn>=0.30.0",
+  "python-multipart>=0.0.9",
+]
+
+[project.scripts]
+fishid = "fishid.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/viniciusscience/fishid-studio"
+Demo = "https://huggingface.co/spaces/viniciusjose/fishid-studio"
+Model = "https://huggingface.co/viniciusjose/fishid-convnext-tiny"
+
+[tool.setuptools.packages.find]
+include = ["fishid*"]

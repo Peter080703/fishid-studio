@@ -13,6 +13,8 @@
   &nbsp;
   <a href="https://huggingface.co/spaces/viniciusjose/fishid-studio"><img src="https://img.shields.io/badge/🤗_Try_it_on_Hugging_Face-Free_Space-FFD21E?style=for-the-badge" alt="Try FishID Studio on Hugging Face Spaces"/></a>
   &nbsp;
+  <a href="https://colab.research.google.com/github/viniciusscience/fishid-studio/blob/main/notebooks/Train_Your_Own_Species_FishID.ipynb"><img src="https://img.shields.io/badge/📓_Train_Your_Own_Species-Google_Colab-F9AB00?style=for-the-badge&logo=googlecolab&logoColor=white" alt="Train on your own species in Google Colab"/></a>
+  &nbsp;
   <a href="https://github.com/viniciusscience/fishid-studio/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/📦_Benchmark_Model-Release_v1.0.0-0F766E?style=for-the-badge" alt="Benchmark Model v1.0.0"/></a>
 </p>
 
@@ -234,6 +236,17 @@ Looking to deploy **FishID Studio** in commercial fisheries, environmental agenc
 - **Selvaraju, R. R. et al. (2017).** *Grad-CAM: Visual Explanations from Deep Networks via Gradient-based Localization.* ICCV.
 - **Álvarez-Ellacuría, A. et al. (2019).** *Image-based, unsupervised estimation of fish size from commercial landings using deep learning.* ICES Journal of Marine Science.
 - **Froese, R. (2006).** *Cube law, condition factor and weight-length relationships: history, meta-analysis and recommendations.* Journal of Applied Ichthyology, 22(4), 241–253.
+
+---
+
+## 💙 Supporters (GitHub Sponsors)
+
+**FishID Studio** is open-source marine science software. Sponsorships on [GitHub Sponsors](https://github.com/sponsors/viniciusscience) directly fund:
+- **Cloud hosting** for the live API and public demo;
+- **GPU compute** to train additional species and publish reproducible benchmarks;
+- **Taxonomic labeling & curation** of pelagic species and onboard deck datasets.
+
+> *Be the first supporter featured on this wall — one-time or monthly sponsorships at [github.com/sponsors/viniciusscience](https://github.com/sponsors/viniciusscience).*
 
 ---
 

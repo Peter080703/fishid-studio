@@ -17,6 +17,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY main.py ./main.py
 COPY storage.py ./storage.py
+COPY darwin_core.py ./darwin_core.py
 COPY models ./models
 
 RUN mkdir -p /app/models /app/collected_data

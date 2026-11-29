@@ -3971,13 +3971,35 @@ def render_em_monitoring_tab() -> None:
 
     st.dataframe(table_df, use_container_width=True, hide_index=True)
 
-    st.download_button(
-        label="⬇ Baixar planilha completa com cm, px e faixas de erro (CSV)" if not is_en else "⬇ Download full report with cm, px & error bounds (CSV)",
-        data=df_view.to_csv(index=False).encode("utf-8-sig"),
-        file_name=f"{selected_run.name if selected_run else 'fishid_em'}_calibrado.csv",
-        mime="text/csv",
-        key="em_dl_csv",
-    )
+    dl_col1, dl_col2 = st.columns(2, gap="medium")
+    with dl_col1:
+        st.download_button(
+            label="⬇ Baixar planilha completa com cm, px e faixas de erro (CSV)" if not is_en else "⬇ Download full report with cm, px & error bounds (CSV)",
+            data=df_view.to_csv(index=False).encode("utf-8-sig"),
+            file_name=f"{selected_run.name if selected_run else 'fishid_em'}_calibrado.csv",
+            mime="text/csv",
+            key="em_dl_csv",
+        )
+    with dl_col2:
+        try:
+            import sys as _sys
+            _backend_dir = str(Path(__file__).resolve().parents[1] / "backend")
+            if _backend_dir not in _sys.path:
+                _sys.path.insert(0, _backend_dir)
+            from darwin_core import export_darwin_core_csv as _export_dwc
+            _obis_csv = _export_dwc(
+                df_view.to_dict(orient="records"),
+                dataset_name=f"FishID Studio EM ({selected_run.name if selected_run else 'demo'})",
+            )
+            st.download_button(
+                label="🌊 Exportar Darwin Core / OBIS (CSV)" if not is_en else "🌊 Export Darwin Core / OBIS (CSV)",
+                data=_obis_csv.encode("utf-8"),
+                file_name=f"{selected_run.name if selected_run else 'fishid_em'}_darwin_core_obis.csv",
+                mime="text/csv",
+                key="em_dl_obis_csv",
+            )
+        except Exception:
+            pass
 
     # Galeria visual dos cards de auditoria (contorno + biometria)
     if selected_run is not None and "imagem_auditoria" in df_view.columns:

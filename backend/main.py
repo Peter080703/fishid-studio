@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
@@ -16,9 +17,11 @@ import cv2
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from PIL import Image, ImageOps
 from pydantic import BaseModel
 
+from darwin_core import export_darwin_core_csv
 from storage import get_storage_config, save_contribution, validate_image_quality
 
 # =============================================================================
@@ -646,6 +649,146 @@ async def predict_endpoint(
 
     bundle, _ = get_model_state()
     return predict_rgb_array(np.asarray(pil_img), bundle, hint_species=hint_species)
+
+
+def _encode_rgb_png_base64(rgb_img: np.ndarray) -> str:
+    pil_out = Image.fromarray(np.clip(rgb_img, 0, 255).astype(np.uint8))
+    buf = io.BytesIO()
+    pil_out.save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def compute_gradcam_overlay(
+    rgb_array: np.ndarray,
+    bundle: dict[str, Any] | None,
+    target_class_idx: int | None = None,
+) -> tuple[str, str]:
+    """Compute a Grad-CAM heatmap overlay (or deterministic saliency fallback in demo mode)."""
+    h_orig, w_orig = rgb_array.shape[:2]
+    heatmap: np.ndarray | None = None
+    method = "demo_saliency"
+
+    if bundle is not None and bundle.get("model") is not None:
+        try:
+            import tensorflow as tf  # type: ignore
+
+            model = bundle["model"]
+            input_size = bundle.get("input_size", DEFAULT_INPUT_SIZE)
+            last_conv = None
+            for layer in reversed(model.layers):
+                out_shape = getattr(layer, "output_shape", None)
+                if out_shape is None:
+                    try:
+                        out_shape = tuple(layer.output.shape)
+                    except Exception:
+                        out_shape = None
+                if isinstance(out_shape, (tuple, list)) and len(out_shape) == 4:
+                    last_conv = layer
+                    break
+
+            if last_conv is not None:
+                resized = cv2.resize(rgb_array, (input_size[1], input_size[0]), interpolation=cv2.INTER_AREA)
+                x = resized.astype(np.float32)
+                if NORMALIZE_DIV_255:
+                    x = x / 255.0
+                x_tensor = tf.convert_to_tensor(np.expand_dims(x, axis=0), dtype=tf.float32)
+
+                grad_model = tf.keras.models.Model(
+                    inputs=model.inputs,
+                    outputs=[last_conv.output, model.output],
+                )
+                with tf.GradientTape() as tape:
+                    conv_out, preds = grad_model(x_tensor, training=False)
+                    if isinstance(preds, (list, tuple)):
+                        preds = preds[0]
+                    cls_idx = int(target_class_idx) if target_class_idx is not None else int(tf.argmax(preds[0]))
+                    class_score = preds[:, cls_idx]
+
+                grads = tape.gradient(class_score, conv_out)
+                if grads is not None:
+                    pooled_grads = tf.reduce_mean(grads, axis=(0, 1, 2))
+                    cam = tf.reduce_sum(conv_out[0] * pooled_grads, axis=-1).numpy()
+                    cam = np.maximum(cam, 0)
+                    max_val = float(cam.max())
+                    if max_val > 1e-8:
+                        heatmap = cam / max_val
+                        method = "convnext_gradcam"
+        except Exception:
+            heatmap = None
+
+    if heatmap is None:
+        gray = cv2.cvtColor(rgb_array, cv2.COLOR_RGB2GRAY).astype(np.float32)
+        gx = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)
+        gy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
+        mag = cv2.GaussianBlur(np.hypot(gx, gy), (21, 21), 0)
+        max_mag = float(mag.max())
+        heatmap = (mag / max_mag) if max_mag > 1e-8 else np.zeros((h_orig, w_orig), dtype=np.float32)
+
+    heatmap_resized = cv2.resize(heatmap.astype(np.float32), (w_orig, h_orig), interpolation=cv2.INTER_CUBIC)
+    heatmap_u8 = np.clip(heatmap_resized * 255.0, 0, 255).astype(np.uint8)
+    colored_bgr = cv2.applyColorMap(heatmap_u8, cv2.COLORMAP_JET)
+    colored_rgb = cv2.cvtColor(colored_bgr, cv2.COLOR_BGR2RGB)
+    overlay = cv2.addWeighted(rgb_array.astype(np.uint8), 0.62, colored_rgb, 0.38, 0.0)
+    return _encode_rgb_png_base64(overlay), method
+
+
+@app.post(
+    "/predict/gradcam",
+    tags=["Inference"],
+    summary="Classify a fish image with Grad-CAM explainability heatmap (#169)",
+    description="Returns the species prediction alongside a base64-encoded PNG Grad-CAM heatmap overlay.",
+)
+async def predict_gradcam_endpoint(
+    file: UploadFile = File(...),
+    hint_species: str | None = Form(default=None),
+) -> dict[str, Any]:
+    raw_bytes = await file.read()
+    pil_img = _read_and_validate_image(raw_bytes)
+    rgb_array = np.asarray(pil_img)
+
+    bundle, _ = get_model_state()
+    result = predict_rgb_array(rgb_array, bundle, hint_species=hint_species)
+
+    class_names = get_effective_class_names(bundle)
+    top_sci = result.get("scientific_name", "")
+    target_idx = class_names.index(top_sci) if top_sci in class_names else None
+    gradcam_b64, gradcam_method = compute_gradcam_overlay(rgb_array, bundle, target_class_idx=target_idx)
+
+    return {
+        **result,
+        "gradcam_base64": gradcam_b64,
+        "gradcam_mime": "image/png",
+        "gradcam_method": gradcam_method,
+    }
+
+
+class DarwinCoreExportRequest(BaseModel):
+    records: list[dict[str, Any]]
+    event_date: str | None = None
+    decimal_latitude: float | None = None
+    decimal_longitude: float | None = None
+    dataset_name: str = "FishID Studio"
+
+
+@app.post(
+    "/export/darwin-core",
+    tags=["Biodiversity Export"],
+    summary="Export observations as Darwin Core / OBIS CSV (#172)",
+    description="Converts FishID classification or EM biometric records into an OBIS-compatible Darwin Core Occurrence CSV with WoRMS AphiaIDs.",
+)
+def export_darwin_core_endpoint(payload: DarwinCoreExportRequest) -> Response:
+    csv_text = export_darwin_core_csv(
+        payload.records,
+        default_event_date=payload.event_date,
+        decimal_latitude=payload.decimal_latitude,
+        decimal_longitude=payload.decimal_longitude,
+        dataset_name=payload.dataset_name,
+    )
+    return Response(
+        content=csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="fishid_darwin_core_obis.csv"'},
+    )
 
 
 @app.post(
