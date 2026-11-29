@@ -3578,6 +3578,50 @@ def render_about_tab(
     )
 
 
+_EM_DOWNLOAD_LOCK = __import__("threading").Lock()
+
+
+def _ensure_em_experiments_from_azure(target_dir: Path) -> Path | None:
+    """Baixa e extrai experimentos_em.zip do Azure Blob privado via Managed Identity (Entra ID)."""
+    account_url = _get_setting("AZURE_STORAGE_ACCOUNT_URL", "")
+    blob_name = _get_setting("AZURE_EM_BLOB_NAME", "")
+    container_name = _get_setting("AZURE_STORAGE_CONTAINER_NAME", "models")
+    client_id = _get_setting("AZURE_CLIENT_ID", "")
+    if not account_url or not blob_name:
+        return None
+
+    marker = target_dir / ".extracted_ok"
+    if marker.is_file():
+        return target_dir
+
+    with _EM_DOWNLOAD_LOCK:
+        if marker.is_file():
+            return target_dir
+        try:
+            import zipfile
+            from azure.identity import DefaultAzureCredential, ManagedIdentityCredential
+            from azure.storage.blob import BlobServiceClient
+
+            credential = (
+                ManagedIdentityCredential(client_id=client_id)
+                if client_id
+                else DefaultAzureCredential()
+            )
+            client = BlobServiceClient(account_url=account_url, credential=credential)
+            blob_client = client.get_blob_client(container=container_name, blob=blob_name)
+            target_dir.mkdir(parents=True, exist_ok=True)
+            zip_path = target_dir.parent / "experimentos_em.zip"
+            with zip_path.open("wb") as fh:
+                blob_client.download_blob(timeout=180).readinto(fh)
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                zf.extractall(target_dir)
+            zip_path.unlink(missing_ok=True)
+            marker.write_text("ok", encoding="utf-8")
+            return target_dir
+        except Exception:
+            return None
+
+
 def _find_em_experiments_dir() -> Path | None:
     custom = _get_setting("EM_EXPERIMENTS_DIR", "")
     candidates = [
@@ -3586,9 +3630,10 @@ def _find_em_experiments_dir() -> Path | None:
         Path.cwd() / "experimentos_em",
     ]
     for p in candidates:
-        if p is not None and p.is_dir():
+        if p is not None and p.is_dir() and any(p.iterdir()):
             return p
-    return None
+    target = Path(custom) if custom else Path("/tmp/experimentos_em")
+    return _ensure_em_experiments_from_azure(target)
 
 
 @st.cache_data(ttl=15)

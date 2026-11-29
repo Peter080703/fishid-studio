@@ -1,21 +1,22 @@
 # =============================================================================
-# Azure Container Apps (Consumption Plan — Always Free Grant)
+# Azure Container Apps (Consumption Plan)
 #
-# - Free Grant mensal: 180.000 vCPU-s + 360.000 GiB-s + 2 milhões de requisições
-# - min_replicas = 0 -> desliga completamente quando ocioso (US$ 0)
-# - max_replicas = 1 -> teto rígido de proteção contra picos
-# - Sem Log Analytics pago acoplado (logs_destination = "none")
+# - Backend PRIVADO (`external_enabled = false`), acessível apenas internamente
+#   pelo Frontend Streamlit dentro do mesmo Container App Environment
+# - Frontend PÚBLICO via HTTPS
+# - Scale-to-zero (`min_replicas = 0`) e teto padrão `max_replicas = 1`
+# - Probes de startup, readiness e liveness configurados
 # =============================================================================
 
-# Log Analytics Workspace dentro da cota gratuita (5 GB/mês grátis) com trava rígida
-# de 0,1 GB/dia (máx. 3 GB/mês). Necessário para o Azure liberar Custom Domain + SSL grátis.
+# Log Analytics Workspace (PerGB2018, retenção mínima de 30 dias, cota diária controlada).
+# Observação FinOps: cota diária reduz risco de volume excessivo, mas não garante custo zero absoluto.
 resource "azurerm_log_analytics_workspace" "main" {
   name                = "law-${local.name_prefix}"
   location            = azurerm_resource_group.main.location
   resource_group_name = azurerm_resource_group.main.name
   sku                 = "PerGB2018"
   retention_in_days   = 30
-  daily_quota_gb      = 0.1
+  daily_quota_gb      = var.log_analytics_daily_quota_gb
   tags                = local.common_tags
 }
 
@@ -26,7 +27,6 @@ resource "azurerm_container_app_environment" "main" {
   log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
   tags                       = local.common_tags
 
-  # Perfil Consumption padrão (100% Free Grant, US$ 0 ocioso e com suporte a Custom Domain + SSL grátis)
   workload_profile {
     name                  = "Consumption"
     workload_profile_type = "Consumption"
@@ -41,14 +41,19 @@ resource "azurerm_container_app" "backend" {
   workload_profile_name        = "Consumption"
   tags                         = local.common_tags
 
-  secret {
-    name  = "model-url"
-    value = "${azurerm_storage_account.main.primary_blob_endpoint}${azurerm_storage_container.models.name}/${var.model_blob_name}${data.azurerm_storage_account_blob_container_sas.models_read.sas}"
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.backend.id]
   }
 
   template {
     min_replicas = 0
     max_replicas = var.max_replicas
+
+    http_scale_rule {
+      name                = "http-concurrency"
+      concurrent_requests = "10"
+    }
 
     container {
       name   = "backend"
@@ -61,8 +66,28 @@ resource "azurerm_container_app" "backend" {
         value = "/tmp/${var.model_blob_name}"
       }
       env {
-        name        = "MODEL_URL"
-        secret_name = "model-url"
+        name  = "AZURE_STORAGE_ACCOUNT_URL"
+        value = azurerm_storage_account.main.primary_blob_endpoint
+      }
+      env {
+        name  = "AZURE_STORAGE_CONTAINER_NAME"
+        value = azurerm_storage_container.models.name
+      }
+      env {
+        name  = "AZURE_STORAGE_BLOB_NAME"
+        value = var.model_blob_name
+      }
+      env {
+        name  = "AZURE_CLIENT_ID"
+        value = azurerm_user_assigned_identity.backend.client_id
+      }
+      env {
+        name  = "MODEL_SHA256"
+        value = var.model_sha256
+      }
+      env {
+        name  = "FISHID_MAX_UPLOAD_MB"
+        value = tostring(var.max_upload_mb)
       }
       env {
         name  = "NORMALIZE_DIV_255"
@@ -76,11 +101,40 @@ resource "azurerm_container_app" "backend" {
         name  = "STORAGE_BACKEND"
         value = "local"
       }
+
+      startup_probe {
+        transport               = "HTTP"
+        path                    = "/health/live"
+        port                    = 8080
+        initial_delay           = 5
+        interval_seconds        = 10
+        timeout                 = 5
+        failure_count_threshold = 18
+      }
+
+      readiness_probe {
+        transport               = "HTTP"
+        path                    = "/health/ready"
+        port                    = 8080
+        interval_seconds        = 15
+        timeout                 = 10
+        failure_count_threshold = 6
+      }
+
+      liveness_probe {
+        transport               = "HTTP"
+        path                    = "/health/live"
+        port                    = 8080
+        interval_seconds        = 30
+        timeout                 = 5
+        failure_count_threshold = 3
+      }
     }
   }
 
+  # P0: Ingress exclusivamente INTERNO — inacessível da internet pública.
   ingress {
-    external_enabled = true
+    external_enabled = false
     target_port      = 8080
     transport        = "auto"
 
@@ -89,6 +143,8 @@ resource "azurerm_container_app" "backend" {
       percentage      = 100
     }
   }
+
+  depends_on = [azurerm_role_assignment.backend_models_reader]
 }
 
 resource "azurerm_container_app" "frontend" {
@@ -99,9 +155,43 @@ resource "azurerm_container_app" "frontend" {
   workload_profile_name        = "Consumption"
   tags                         = local.common_tags
 
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.backend.id]
+  }
+
+  dynamic "secret" {
+    for_each = var.pix_key != "" ? [1] : []
+    content {
+      name  = "pix-key"
+      value = var.pix_key
+    }
+  }
+
+  dynamic "secret" {
+    for_each = var.pix_payload != "" ? [1] : []
+    content {
+      name  = "pix-payload"
+      value = var.pix_payload
+    }
+  }
+
+  dynamic "secret" {
+    for_each = var.gdrive_folder_url != "" ? [1] : []
+    content {
+      name  = "gdrive-folder-url"
+      value = var.gdrive_folder_url
+    }
+  }
+
   template {
     min_replicas = 0
     max_replicas = var.max_replicas
+
+    http_scale_rule {
+      name                = "http-concurrency"
+      concurrent_requests = "20"
+    }
 
     container {
       name   = "frontend"
@@ -128,6 +218,72 @@ resource "azurerm_container_app" "frontend" {
       env {
         name  = "COAUTHOR_NAME"
         value = var.coauthor_name
+      }
+      env {
+        name  = "SUPPORT_URL"
+        value = var.support_url
+      }
+      env {
+        name  = "EM_EXPERIMENTS_DIR"
+        value = "/tmp/experimentos_em"
+      }
+      env {
+        name  = "AZURE_STORAGE_ACCOUNT_URL"
+        value = azurerm_storage_account.main.primary_blob_endpoint
+      }
+      env {
+        name  = "AZURE_STORAGE_CONTAINER_NAME"
+        value = azurerm_storage_container.models.name
+      }
+      env {
+        name  = "AZURE_EM_BLOB_NAME"
+        value = var.em_experiments_blob_name
+      }
+      env {
+        name  = "AZURE_CLIENT_ID"
+        value = azurerm_user_assigned_identity.backend.client_id
+      }
+
+      dynamic "env" {
+        for_each = var.pix_key != "" ? [1] : []
+        content {
+          name        = "PIX_KEY"
+          secret_name = "pix-key"
+        }
+      }
+
+      dynamic "env" {
+        for_each = var.pix_payload != "" ? [1] : []
+        content {
+          name        = "PIX_PAYLOAD"
+          secret_name = "pix-payload"
+        }
+      }
+
+      dynamic "env" {
+        for_each = var.gdrive_folder_url != "" ? [1] : []
+        content {
+          name        = "GDRIVE_FOLDER_URL"
+          secret_name = "gdrive-folder-url"
+        }
+      }
+
+      liveness_probe {
+        transport               = "HTTP"
+        path                    = "/_stcore/health"
+        port                    = 8080
+        interval_seconds        = 30
+        timeout                 = 5
+        failure_count_threshold = 3
+      }
+
+      readiness_probe {
+        transport               = "HTTP"
+        path                    = "/_stcore/health"
+        port                    = 8080
+        interval_seconds        = 15
+        timeout                 = 5
+        failure_count_threshold = 6
       }
     }
   }

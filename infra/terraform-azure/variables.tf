@@ -1,15 +1,20 @@
 # =============================================================================
-# Variáveis da Infraestrutura — FishID Studio (Azure for Students / Free Grant)
+# Variáveis da Infraestrutura — FishID Studio (Azure Container Apps Consumption)
 # =============================================================================
 
 variable "subscription_id" {
-  description = "ID da sua assinatura Azure for Students (descubra com: az account show --query id -o tsv). Preencha apenas no terraform.tfvars local."
+  description = "ID da sua assinatura Azure (descubra com: az account show --query id -o tsv). Preencha apenas em terraform.tfvars local."
   type        = string
   sensitive   = true
+
+  validation {
+    condition     = can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.subscription_id))
+    error_message = "subscription_id deve ser um UUID válido do Azure."
+  }
 }
 
 variable "location" {
-  description = "Região Azure (brazilsouth = São Paulo, liberada na política do Azure for Students)."
+  description = "Região Azure (ex.: brazilsouth). Verifique as regiões permitidas na política da sua assinatura."
   type        = string
   default     = "brazilsouth"
 }
@@ -26,95 +31,208 @@ variable "environment" {
 }
 
 variable "app_name" {
-  description = "Nome base dos recursos no Azure."
+  description = "Nome base dos recursos no Azure (3 a 18 caracteres: letras minúsculas, números e hífen)."
   type        = string
   default     = "fishid-studio"
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{2,17}$", var.app_name))
+    error_message = "app_name deve conter apenas letras minúsculas, números e hífen (3 a 18 caracteres)."
+  }
 }
 
-# --- Imagens Docker (use GHCR ghcr.io = US$ 0/mês, evitando ACR pago de US$ 5/mês) ---
+# --- Imagens Docker (prefira tags imutáveis por commit SHA ou digest no GHCR) ---
 
 variable "backend_image" {
-  description = "URI da imagem Docker do backend (ex.: ghcr.io/viniciusscience/fishid-studio-backend:v1.0.0). Vazio = imagem placeholder no bootstrap."
+  description = "URI da imagem Docker do backend (ex.: ghcr.io/viniciusscience/fishid-studio-backend:<sha>). Vazio = placeholder apenas no bootstrap."
   type        = string
   default     = ""
 }
 
 variable "frontend_image" {
-  description = "URI da imagem Docker do frontend (ex.: ghcr.io/viniciusscience/fishid-studio-frontend:v1.0.0). Vazio = imagem placeholder no bootstrap."
+  description = "URI da imagem Docker do frontend (ex.: ghcr.io/viniciusscience/fishid-studio-frontend:<sha>). Vazio = placeholder apenas no bootstrap."
   type        = string
   default     = ""
 }
 
-# --- Limites de Recursos (Free Grant: 180k vCPU-s + 360k GiB-s + 2M req/mês grátis) ---
+# --- Recursos dos Containers (Consumption: proporção fixa 2 GiB por 1 vCPU) ---
 
 variable "backend_cpu" {
-  description = "vCPUs do container do backend (apenas durante requisições)."
+  description = "vCPUs do container do backend (Consumption suporta múltiplos de 0.25 até 4.0)."
   type        = number
   default     = 1.0
+
+  validation {
+    condition     = contains([0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75, 4.0], var.backend_cpu)
+    error_message = "backend_cpu deve ser um valor suportado pelo Azure Container Apps Consumption (0.25 a 4.0 em passos de 0.25)."
+  }
 }
 
 variable "backend_memory" {
-  description = "Memória do container do backend (2Gi para TensorFlow/Keras; escala a 0 quando ocioso)."
+  description = "Memória do backend no formato '<N>Gi' (deve obedecer à proporção 2 GiB por 1 vCPU do Consumption)."
   type        = string
   default     = "2Gi"
+
+  validation {
+    condition     = contains(["0.5Gi", "1Gi", "1.5Gi", "2Gi", "2.5Gi", "3Gi", "3.5Gi", "4Gi", "4.5Gi", "5Gi", "5.5Gi", "6Gi", "6.5Gi", "7Gi", "7.5Gi", "8Gi"], var.backend_memory)
+    error_message = "backend_memory deve ser um valor suportado pelo Azure Container Apps Consumption (0.5Gi a 8Gi)."
+  }
 }
 
 variable "frontend_cpu" {
   description = "vCPUs do container do frontend (Streamlit)."
   type        = number
   default     = 0.5
+
+  validation {
+    condition     = contains([0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0], var.frontend_cpu)
+    error_message = "frontend_cpu deve estar entre 0.25 e 2.0 em passos de 0.25."
+  }
 }
 
 variable "frontend_memory" {
-  description = "Memória do container do frontend."
+  description = "Memória do frontend no formato '<N>Gi' (proporção 2 GiB por 1 vCPU)."
   type        = string
   default     = "1Gi"
+
+  validation {
+    condition     = contains(["0.5Gi", "1Gi", "1.5Gi", "2Gi", "2.5Gi", "3Gi", "3.5Gi", "4Gi"], var.frontend_memory)
+    error_message = "frontend_memory deve estar entre 0.5Gi e 4Gi."
+  }
 }
 
 variable "max_replicas" {
-  description = "Teto máximo de réplicas simultâneas (min_replicas já é fixo em 0 = US$ 0 quando ocioso)."
+  description = "Teto máximo de réplicas simultâneas (inteiro entre 1 e 5; min_replicas é fixo em 0)."
   type        = number
   default     = 1
 
   validation {
-    condition     = var.max_replicas >= 1 && var.max_replicas <= 5
-    error_message = "max_replicas deve estar entre 1 e 5."
+    condition     = floor(var.max_replicas) == var.max_replicas && var.max_replicas >= 1 && var.max_replicas <= 5
+    error_message = "max_replicas deve ser um número inteiro entre 1 e 5."
   }
 }
 
-# --- Domínio Próprio (fishid.tech com HTTPS grátis gerenciado pelo Azure) ---
+# --- Domínio Próprio e Certificado HTTPS Gerenciado ---
 
 variable "custom_domain" {
-  description = "Domínio próprio opcional para o Frontend (ex.: fishid.tech ou app.fishid.tech). Ative somente após configurar os registros DNS na Namify."
+  description = "Domínio próprio opcional para o Frontend (ex.: app.fishid.tech ou fishid.tech). Deixe vazio no bootstrap inicial."
   type        = string
   default     = ""
+
+  validation {
+    condition     = var.custom_domain == "" || can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$", var.custom_domain))
+    error_message = "custom_domain deve ser vazio ou um hostname DNS válido em minúsculas (ex.: app.fishid.tech)."
+  }
 }
 
-# --- Guardrail Financeiro + Kill-Switch Automático (~R$ 10 = US$ 2) ---
-
-variable "alert_email" {
-  description = "E-mail que receberá alertas de orçamento em 50%, 80% e 100% (e aviso se o Kill-Switch derrubar os containers)."
-  type        = string
-}
-
-variable "monthly_budget_usd" {
-  description = "Teto mensal em dólares (padrão: 2 USD ≈ R$ 10). Ao atingir 100%, dispara alerta por e-mail e derruba automaticamente os Container Apps."
-  type        = number
-  default     = 2
-}
-
-variable "enable_budget_kill_switch" {
-  description = "Se true, provisiona o Budget + Action Group + Logic App (Consumption, grátis) que para os Container Apps automaticamente ao atingir monthly_budget_usd."
+variable "enable_managed_certificate" {
+  description = "Se true e custom_domain estiver preenchido, provisiona certificado HTTPS gerenciado pelo Azure com vínculo SNI."
   type        = bool
   default     = true
 }
 
-# --- Configurações Não-Sensíveis da Aplicação ---
+variable "domain_control_validation" {
+  description = "Método de validação do certificado gerenciado ('HTTP' funciona para raiz e subdomínios; 'CNAME' para subdomínios)."
+  type        = string
+  default     = "HTTP"
+
+  validation {
+    condition     = contains(["HTTP", "CNAME"], var.domain_control_validation)
+    error_message = "domain_control_validation deve ser HTTP ou CNAME."
+  }
+}
+
+# --- Guardrail Financeiro + Kill-Switch Automático ---
+
+variable "alert_email" {
+  description = "E-mail que receberá alertas de orçamento (50%, 80%, 100% real e 100% previsto)."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.alert_email))
+    error_message = "alert_email deve ser um endereço de e-mail válido."
+  }
+}
+
+variable "monthly_budget_usd" {
+  description = "Orçamento operacional mensal na moeda da assinatura (padrão: 2). Não é um teto rígido absoluto; serve como gatilho de alerta e parada dos Container Apps."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.monthly_budget_usd > 0
+    error_message = "monthly_budget_usd deve ser maior que zero."
+  }
+}
+
+variable "budget_start_date" {
+  description = "Data inicial do orçamento no formato YYYY-MM-01T00:00:00Z. Se vazio, usa o primeiro dia do mês de criação do state."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.budget_start_date == "" || can(regex("^[0-9]{4}-[0-9]{2}-01T00:00:00Z$", var.budget_start_date))
+    error_message = "budget_start_date deve ser vazio ou estar no formato YYYY-MM-01T00:00:00Z (primeiro dia do mês)."
+  }
+}
+
+variable "enable_budget_kill_switch" {
+  description = "Se true, provisiona Budget + Action Group + Logic App (Consumption) para parar os Container Apps quando o orçamento atingir 100%."
+  type        = bool
+  default     = true
+}
+
+variable "use_custom_kill_switch_role" {
+  description = "Se true, cria role RBAC customizada de menor privilégio (apenas read + stop em Microsoft.App/containerApps). Requer permissão Owner/User Access Administrator."
+  type        = bool
+  default     = true
+}
+
+# --- Armazenamento do Modelo e Segurança da Aplicação ---
 
 variable "model_blob_name" {
-  description = "Nome do arquivo do modelo no Azure Blob Storage."
+  description = "Nome do blob do modelo Keras no container privado 'models'."
   type        = string
   default     = "modelo.keras"
+}
+
+variable "model_sha256" {
+  description = "Checksum SHA-256 opcional do modelo Keras para validação de integridade após download."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.model_sha256 == "" || can(regex("^[0-9a-fA-F]{64}$", var.model_sha256))
+    error_message = "model_sha256 deve ser vazio ou um hash SHA-256 hexadecimal de 64 caracteres."
+  }
+}
+
+variable "disable_storage_shared_key" {
+  description = "Se true, desabilita acesso por Shared Key na Storage Account (ative após validar upload via Entra ID --auth-mode login)."
+  type        = bool
+  default     = false
+}
+
+variable "max_upload_mb" {
+  description = "Tamanho máximo de imagem aceito pela API FastAPI em MB."
+  type        = number
+  default     = 10
+
+  validation {
+    condition     = var.max_upload_mb >= 1 && var.max_upload_mb <= 50
+    error_message = "max_upload_mb deve estar entre 1 e 50 MB."
+  }
+}
+
+variable "log_analytics_daily_quota_gb" {
+  description = "Cota diária máxima de ingestão no Log Analytics Workspace em GB (padrão: 0.1 GB/dia ≈ 3 GB/mês)."
+  type        = number
+  default     = 0.1
+
+  validation {
+    condition     = var.log_analytics_daily_quota_gb > 0 && var.log_analytics_daily_quota_gb <= 1
+    error_message = "log_analytics_daily_quota_gb deve estar entre 0 e 1 GB/dia."
+  }
 }
 
 variable "normalize_div_255" {
@@ -145,4 +263,39 @@ variable "coauthor_name" {
   description = "Nome do coautor/orientador exibido na interface."
   type        = string
   default     = "Prof. Dr. Rodrigo Sant'Ana"
+}
+
+# --- Variáveis Opcionais do Frontend (preencha apenas no terraform.tfvars local) ---
+
+variable "pix_key" {
+  description = "Chave PIX opcional para apoio à pesquisa (armazenada como Secret no Container App; nunca commitar)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "pix_payload" {
+  description = "Payload PIX Copia-e-Cola opcional (armazenado como Secret no Container App; nunca commitar)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "support_url" {
+  description = "URL opcional de apoio ao projeto."
+  type        = string
+  default     = ""
+}
+
+variable "gdrive_folder_url" {
+  description = "URL opcional da pasta pública/compartilhada no Google Drive com fotos da galeria."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "em_experiments_blob_name" {
+  description = "Nome do arquivo ZIP com os experimentos de monitoramento no convés (EM) no container privado 'models'."
+  type        = string
+  default     = "experimentos_em.zip"
 }
