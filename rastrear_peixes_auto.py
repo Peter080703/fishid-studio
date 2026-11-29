@@ -111,6 +111,16 @@ def format_tracking_hud_text(unique_count: int, frame_idx: int) -> str:
     return f"Peixes unicos rastreados: {unique_count} | Frame {frame_idx}"
 
 
+def compute_box_center_and_size(box: np.ndarray | tuple) -> tuple[int, int, int, int, int, int, int, int]:
+    """Arredonda coordenadas (x1, y1, x2, y2) e calcula largura/altura mínimas de 1px e centro (cx, cy)."""
+    x1, y1, x2, y2 = [int(round(v)) for v in box]
+    bw = max(1, x2 - x1)
+    bh = max(1, y2 - y1)
+    cx = x1 + bw // 2
+    cy = y1 + bh // 2
+    return x1, y1, x2, y2, bw, bh, cx, cy
+
+
 RESUMO_COLUMNS: list[str] = [
     "track_id",
     "frames_visiveis",
@@ -244,11 +254,7 @@ def run_tracking(
                 )
 
                 for box, conf, tid, cls_idx in zip(boxes_xyxy, confs, ids, classes):
-                    x1, y1, x2, y2 = [int(round(v)) for v in box]
-                    bw = max(1, x2 - x1)
-                    bh = max(1, y2 - y1)
-                    cx = x1 + bw // 2
-                    cy = y1 + bh // 2
+                    x1, y1, x2, y2, bw, bh, cx, cy = compute_box_center_and_size(box)
                     tid_int = int(tid)
                     color = _color_for_id(tid_int)
 
