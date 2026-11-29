@@ -215,20 +215,6 @@ Agradecemos a todos os pesquisadores e desenvolvedores que contribuem com códig
 
 ---
 
-## 📈 Evolução da Comunidade (Star History)
-
-<p align="center">
-  <a href="https://star-history.com/#viniciusscience/fishid-studio&Date">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=viniciusscience/fishid-studio&type=Date&theme=dark" />
-      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=viniciusscience/fishid-studio&type=Date" />
-      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=viniciusscience/fishid-studio&type=Date" width="85%" />
-    </picture>
-  </a>
-</p>
-
----
-
 ## 📖 Como Citar e Referências
 
 ```bibtex
