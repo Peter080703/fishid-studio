@@ -106,6 +106,11 @@ def _class_name(cls_idx: int) -> str:
     return FISH_PROMPTS[idx] if 0 <= idx < len(FISH_PROMPTS) else str(idx)
 
 
+def format_tracking_hud_text(unique_count: int, frame_idx: int) -> str:
+    """Formata o texto do cabeçalho HUD exibido no topo esquerdo do vídeo rastreado."""
+    return f"Peixes unicos rastreados: {unique_count} | Frame {frame_idx}"
+
+
 RESUMO_COLUMNS: list[str] = [
     "track_id",
     "frames_visiveis",
@@ -312,7 +317,7 @@ def run_tracking(
 
             # Contador discreto no topo esquerdo
             unique_count = len(trails)
-            hud = f"Peixes unicos rastreados: {unique_count} | Frame {frame_idx}"
+            hud = format_tracking_hud_text(unique_count, frame_idx)
             cv2.rectangle(annotated, (12, 12), (430, 48), (15, 23, 42), -1)
             cv2.putText(annotated, hud, (22, 36), cv2.FONT_HERSHEY_SIMPLEX, 0.62, (255, 255, 255), 2, cv2.LINE_AA)
 
