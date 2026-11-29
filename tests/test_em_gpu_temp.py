@@ -1,3 +1,5 @@
+"""Unit tests for monitoramento_em._gpu_temp_c graceful fallback behavior."""
+
 import subprocess
 import sys
 from pathlib import Path
