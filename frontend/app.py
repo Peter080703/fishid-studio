@@ -49,6 +49,10 @@ PIX_PAYLOAD: str = _get_setting("PIX_PAYLOAD", "")
 if not PIX_PAYLOAD and PIX_KEY.startswith("000201"):
     PIX_PAYLOAD = PIX_KEY
     PIX_KEY = ""
+try:
+    IDLE_TIMEOUT_MINUTES: int = max(0, int(_get_setting("IDLE_TIMEOUT_MINUTES", "5")))
+except ValueError:
+    IDLE_TIMEOUT_MINUTES = 5
 
 AUTHOR_NAME: str = "José Vinícius da Silva de Souza"
 COAUTHOR_NAME: str = _get_setting("COAUTHOR_NAME", "Prof. Dr. Rodrigo Sant'Ana")
@@ -3994,8 +3998,113 @@ def render_em_monitoring_tab() -> None:
                 st.image(str(img_path), caption=cap_txt, use_container_width=True)
 
 
+def inject_idle_disconnect_guard() -> None:
+    """Desconecta o WebSocket do Streamlit após inatividade para permitir scale-to-zero na nuvem."""
+    if IDLE_TIMEOUT_MINUTES <= 0:
+        return
+
+    timeout_ms = IDLE_TIMEOUT_MINUTES * 60 * 1000
+    minutes_label = f"{IDLE_TIMEOUT_MINUTES} minuto" if IDLE_TIMEOUT_MINUTES == 1 else f"{IDLE_TIMEOUT_MINUTES} minutos"
+    guard_html = f"""
+    <script>
+    (function() {{
+        try {{
+            const parentWin = window.parent;
+            if (!parentWin || parentWin.__fishidIdleGuardInstalled) return;
+            parentWin.__fishidIdleGuardInstalled = true;
+
+            const TIMEOUT_MS = {timeout_ms};
+            let lastActivity = Date.now();
+            let disconnected = false;
+
+            const resetTimer = () => {{
+                lastActivity = Date.now();
+            }};
+
+            const events = ["mousemove", "mousedown", "keydown", "scroll", "touchstart", "click", "wheel"];
+            events.forEach((evt) => {{
+                parentWin.addEventListener(evt, resetTimer, {{ passive: true, capture: true }});
+            }});
+
+            const disconnectNow = () => {{
+                if (disconnected) return;
+                disconnected = true;
+                clearInterval(intervalId);
+
+                const returnUrl = parentWin.location.href;
+                const safeUrlJson = JSON.stringify(returnUrl);
+                const pausedHtml = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FishID Studio — Sessão pausada</title>
+<style>
+  body {{
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(135deg, #062138 0%, #0A385C 60%, #0E5A8A 100%);
+    color: #F8FAFC; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    padding: 24px; box-sizing: border-box;
+  }}
+  .card {{
+    background: rgba(255, 255, 255, 0.97); color: #0F172A; border-radius: 16px;
+    max-width: 460px; width: 100%; padding: 32px 28px; text-align: center;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+  }}
+  .badge {{
+    display: inline-block; background: #E0F2FE; color: #0369A1; font-weight: 600;
+    font-size: 12px; padding: 5px 12px; border-radius: 999px; margin-bottom: 14px;
+  }}
+  h1 {{ margin: 0 0 10px; font-size: 22px; color: #0A385C; }}
+  p {{ margin: 0 0 22px; font-size: 14px; line-height: 1.55; color: #475569; }}
+  button {{
+    background: #0A385C; color: #FFFFFF; border: none; border-radius: 10px;
+    padding: 12px 24px; font-size: 15px; font-weight: 600; cursor: pointer;
+    transition: background 0.15s ease;
+  }}
+  button:hover {{ background: #0E5A8A; }}
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">Economia de Nuvem · Auto-Desconexão</div>
+    <h1>Sessão pausada por inatividade</h1>
+    <p>A conexão com o <strong>FishID Studio</strong> foi encerrada automaticamente após <strong>{minutes_label}</strong> sem interação para permitir o desligamento automático da instância na Azure.</p>
+    <button onclick="window.location.href = ${{safeUrlJson}};">Reconectar ao FishID Studio</button>
+  </div>
+</body>
+</html>`;
+
+                try {{
+                    const blob = new parentWin.Blob([pausedHtml], {{ type: "text/html;charset=utf-8" }});
+                    const blobUrl = parentWin.URL.createObjectURL(blob);
+                    parentWin.location.replace(blobUrl);
+                }} catch (e) {{
+                    try {{
+                        parentWin.WebSocket = function() {{ throw new Error("Disconnected due to inactivity"); }};
+                        parentWin.stop();
+                        parentWin.document.open();
+                        parentWin.document.write(pausedHtml);
+                        parentWin.document.close();
+                    }} catch (_) {{}}
+                }}
+            }};
+
+            const intervalId = parentWin.setInterval(() => {{
+                if (Date.now() - lastActivity >= TIMEOUT_MS) {{
+                    disconnectNow();
+                }}
+            }}, 5000);
+        }} catch (_) {{}}
+    }})();
+    </script>
+    """
+    components.html(guard_html, height=0, width=0)
+
+
 def main() -> None:
     inject_enterprise_css()
+    inject_idle_disconnect_guard()
     render_animated_ocean_background()
 
     backend_info = fetch_backend_info(BACKEND_URL)

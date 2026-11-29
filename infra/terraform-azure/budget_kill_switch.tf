@@ -33,7 +33,7 @@ resource "azurerm_logic_app_workflow" "kill_switch" {
 
 # Role RBAC customizada de menor privilégio (somente read + stop em Container Apps)
 resource "azurerm_role_definition" "container_app_stopper" {
-  count       = var.enable_budget_kill_switch && var.use_custom_kill_switch_role ? 1 : 0
+  count       = (var.enable_budget_kill_switch || var.enable_nightly_shutdown) && var.use_custom_kill_switch_role ? 1 : 0
   name        = "FishID Container Apps Stopper (${local.name_prefix})"
   scope       = azurerm_resource_group.main.id
   description = "Permissão mínima para ler e parar Azure Container Apps no Resource Group do FishID Studio."
