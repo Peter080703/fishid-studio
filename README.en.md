@@ -9,6 +9,12 @@
 </p>
 
 <p align="center">
+  <a href="https://fishid.tech"><img src="https://img.shields.io/badge/🌐_Live_Platform-fishid.tech-0A385C?style=for-the-badge" alt="Open FishID Studio at fishid.tech"/></a>
+  &nbsp;
+  <a href="https://github.com/viniciusscience/fishid-studio/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/📦_Benchmark_Model-Release_v1.0.0-0F766E?style=for-the-badge" alt="Benchmark Model v1.0.0"/></a>
+</p>
+
+<p align="center">
   <img src="frontend/assets/logos/univali_logo.png" alt="UNIVALI — University of Vale do Itajaí" height="64" />
   &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
   <img src="frontend/assets/logos/lema_logo.png" alt="LEMA — Laboratory of Applied Marine Studies" height="58" />
