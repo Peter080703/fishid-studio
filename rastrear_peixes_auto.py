@@ -121,6 +121,14 @@ def compute_box_center_and_size(box: np.ndarray | tuple) -> tuple[int, int, int,
     return x1, y1, x2, y2, bw, bh, cx, cy
 
 
+
+def should_save_autolabel_frame(
+    save_yolo_labels: bool, yolo_lines: list[str], frame_idx: int, step: int = 5
+) -> bool:
+    """Verifica se o quadro atual tem rótulos e está no intervalo de amostragem."""
+    return save_yolo_labels and bool(yolo_lines) and frame_idx % step == 0
+
+
 RESUMO_COLUMNS: list[str] = [
     "track_id",
     "frames_visiveis",
@@ -316,7 +324,7 @@ def run_tracking(
                         )
 
             # Salva rótulo YOLO automático a cada 5 frames com detecções (evita frames redundantes)
-            if save_yolo_labels and yolo_lines and frame_idx % 5 == 0:
+            if should_save_autolabel_frame(save_yolo_labels, yolo_lines, frame_idx):
                 stem = f"frame_{frame_idx:06d}"
                 (labels_dir / f"{stem}.txt").write_text("\n".join(yolo_lines) + "\n", encoding="utf-8")
                 cv2.imwrite(str(frames_dir / f"{stem}.jpg"), frame_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
